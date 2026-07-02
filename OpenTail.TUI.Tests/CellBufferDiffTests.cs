@@ -57,4 +57,24 @@ public class CellBufferDiffTests
 
         Assert.Equal(3, patches.Count);
     }
+
+    [Fact]
+    public void SetText_DoesNotWriteHalfOfWideRuneAtBufferEdge()
+    {
+        var buffer = new CellBuffer(1, 1);
+
+        buffer.SetText(0, 0, "界", Style.Default, maxWidth: 1);
+
+        Assert.Equal(Cell.Empty, buffer[0, 0]);
+    }
+
+    [Fact]
+    public void SetText_DoesNotWriteWideContinuationWhenWideRuneStartsBeforeBuffer()
+    {
+        var buffer = new CellBuffer(1, 1);
+
+        buffer.SetText(-1, 0, "界", Style.Default, maxWidth: 2);
+
+        Assert.Equal(Cell.Empty, buffer[0, 0]);
+    }
 }

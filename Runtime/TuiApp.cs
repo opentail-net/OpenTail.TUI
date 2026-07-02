@@ -102,7 +102,7 @@ public sealed class TuiApp
             return;
 
         var buffer = new CellBuffer(width, height);
-        _loop.CurrentModel.View(new Rect(0, 0, width, height), buffer);
+        _loop.View(new Rect(0, 0, width, height), buffer);
 
         var sizeChanged = _lastPainted is null || _lastPainted.Width != width || _lastPainted.Height != height;
         CellBuffer previous;

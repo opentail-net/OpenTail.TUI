@@ -21,6 +21,8 @@ public sealed record ResizeMsg(int Width, int Height) : IMsg;
 
 public sealed record TickMsg(DateTime Time) : IMsg;
 
+public sealed record CommandFailedMsg(Exception Exception) : IMsg;
+
 public sealed record QuitMsg : IMsg
 {
     public static readonly QuitMsg Instance = new();

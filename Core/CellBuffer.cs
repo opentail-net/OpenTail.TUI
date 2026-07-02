@@ -56,6 +56,9 @@ public sealed class CellBuffer
             if (consumed + width > maxWidth)
                 break;
 
+            if (column < 0 || column + width > Width)
+                break;
+
             SetCell(column, y, rune, style);
             if (width == 2)
                 SetCell(column + 1, y, TextWidth.WideContinuation, style);

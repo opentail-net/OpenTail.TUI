@@ -1,0 +1,113 @@
+namespace OpenTail.TUI.Widgets;
+
+public readonly record struct CommandMenuItem(
+    string Group,
+    string Label,
+    char Shortcut = '\0',
+    string? Badge = null,
+    bool Active = false,
+    string? Detail = null);
+
+public sealed class CommandMenu(
+    IReadOnlyList<CommandMenuItem> items,
+    int selectedIndex,
+    Theme theme,
+    string marker = "▶") : IWidget
+{
+    public void Render(Rect area, CellBuffer buffer)
+    {
+        if (area.Width <= 0 || area.Height <= 0 || items.Count == 0)
+            return;
+
+        var row = area.Y;
+        string? lastGroup = null;
+        for (var i = 0; i < items.Count && row < area.Bottom; i++)
+        {
+            var item = items[i];
+            if (!string.Equals(item.Group, lastGroup, StringComparison.Ordinal))
+            {
+                if (lastGroup is not null)
+                {
+                    row++;
+                    if (row >= area.Bottom)
+                        break;
+                }
+
+                buffer.SetText(area.X, row, item.Group, theme.Muted, area.Width);
+                row++;
+                lastGroup = item.Group;
+                if (row >= area.Bottom)
+                    break;
+            }
+
+            RenderItem(area, buffer, row, item, selected: i == selectedIndex);
+            row++;
+        }
+    }
+
+    private void RenderItem(Rect area, CellBuffer buffer, int row, CommandMenuItem item, bool selected)
+    {
+        var markerStyle = selected ? theme.Accent.WithBold() : theme.Muted;
+        var labelStyle = selected ? theme.Accent.WithBold() : theme.Meta;
+        var shortcutStyle = selected ? theme.Warning.WithBold() : theme.Accent;
+
+        var markerText = selected ? marker : " ";
+        buffer.SetText(area.X + 1, row, markerText, markerStyle, Math.Max(0, area.Width - 1));
+
+        var shortcut = item.Shortcut == '\0' ? "   " : $"{item.Shortcut}. ";
+        buffer.SetText(area.X + 3, row, shortcut, shortcutStyle, Math.Max(0, area.Width - 3));
+
+        var labelX = area.X + 6;
+        var reserved = 0;
+        if (item.Active)
+            reserved += 9;
+        if (!string.IsNullOrWhiteSpace(item.Badge))
+            reserved += TextWidth.MeasureText(item.Badge) + 2;
+
+        var labelWidth = Math.Max(0, area.Right - labelX - reserved);
+        buffer.SetText(labelX, row, item.Label, labelStyle, labelWidth);
+
+        var afterLabel = labelX + Math.Min(labelWidth, TextWidth.MeasureText(item.Label));
+        if (!string.IsNullOrWhiteSpace(item.Badge) && afterLabel + 2 < area.Right)
+        {
+            buffer.SetText(afterLabel + 1, row, item.Badge, theme.Primary, area.Right - afterLabel - 1);
+            afterLabel += TextWidth.MeasureText(item.Badge) + 2;
+        }
+
+        if (item.Active && afterLabel + 9 <= area.Right)
+            buffer.SetText(afterLabel + 1, row, "(active)", theme.Success, area.Right - afterLabel - 1);
+
+        if (!string.IsNullOrWhiteSpace(item.Detail) && row + 1 < area.Bottom)
+        {
+            var detailX = area.X + 6;
+            buffer.SetText(detailX, row + 1, item.Detail, theme.Muted, Math.Max(0, area.Right - detailX));
+        }
+    }
+
+    public static int? HitTest(Rect area, IReadOnlyList<CommandMenuItem> items, int clickY)
+    {
+        if (area.Width <= 0 || area.Height <= 0 || items.Count == 0)
+            return null;
+
+        var row = area.Y;
+        string? lastGroup = null;
+        for (var i = 0; i < items.Count && row < area.Bottom; i++)
+        {
+            var item = items[i];
+            if (!string.Equals(item.Group, lastGroup, StringComparison.Ordinal))
+            {
+                if (lastGroup is not null)
+                    row++;
+                row++;
+                lastGroup = item.Group;
+            }
+
+            if (clickY == row)
+                return i;
+
+            row++;
+        }
+
+        return null;
+    }
+}

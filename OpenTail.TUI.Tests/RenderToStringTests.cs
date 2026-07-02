@@ -96,6 +96,17 @@ public class RenderToStringTests
     }
 
     [Fact]
+    public void TextInput_Backspace_RemovesWholeSurrogatePair()
+    {
+        var state = new TextInputState("a😀b", 3);
+
+        state = state.HandleKey(new KeyMsg(ConsoleKey.Backspace, '\b', false, false, false));
+
+        Assert.Equal("ab", state.Value);
+        Assert.Equal(1, state.Cursor);
+    }
+
+    [Fact]
     public void Viewport_ShowsSliceStartingAtScrollOffset()
     {
         var buffer = new CellBuffer(10, 2);
@@ -178,5 +189,130 @@ public class RenderToStringTests
 
         Assert.Equal(15, narrowRow.IndexOf("Status", StringComparison.Ordinal));
         Assert.Equal(35, wideRow.IndexOf("Status", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ProgressBar_FractionalBlocks_ShowSubCellProgress()
+    {
+        var buffer = new CellBuffer(4, 1);
+
+        new ProgressBar(0.3125, Style.Default.WithForeground(Color.Green), Style.Default.WithForeground(Color.DarkGray))
+            .UseFractionalBlocks()
+            .Render(new Rect(0, 0, 4, 1), buffer);
+
+        Assert.Equal(new Rune('█'), buffer[0, 0].Rune);
+        Assert.Equal(new Rune('▎'), buffer[1, 0].Rune);
+        Assert.Equal(new Rune(' '), buffer[2, 0].Rune);
+    }
+
+    [Fact]
+    public void StatusBar_RendersLeftAndRightSegments()
+    {
+        var buffer = new CellBuffer(20, 1);
+
+        new StatusBar(
+            [new Span(" left", Style.Default.WithForeground(Color.Cyan))],
+            [new Span("right ", Style.Default.WithForeground(Color.Yellow))],
+            Style.Default.WithForeground(Color.DarkGray))
+            .Render(new Rect(0, 0, 20, 1), buffer);
+
+        var row = ToRows(buffer)[0];
+        Assert.StartsWith(" left", row);
+        Assert.EndsWith("right ", row);
+    }
+
+    [Fact]
+    public void LogViewport_AppliesHighlightStyleToMatchingText()
+    {
+        var buffer = new CellBuffer(20, 1);
+        var errorStyle = Style.Default.WithForeground(Color.Red).WithBold();
+
+        new LogViewport(["12:00 ERROR boom"], ViewportState.Top, Style.Default, [new LogHighlightRule("ERROR", errorStyle)], showScrollbar: false)
+            .Render(new Rect(0, 0, 20, 1), buffer);
+
+        Assert.Equal(errorStyle, buffer[6, 0].Style);
+        Assert.Equal(errorStyle, buffer[10, 0].Style);
+        Assert.Equal(Style.Default, buffer[0, 0].Style);
+    }
+
+    [Fact]
+    public void TaskList_RendersProgressAndStateStyles()
+    {
+        var buffer = new CellBuffer(40, 2);
+        var theme = Theme.Dark;
+
+        new TaskList(
+            [
+                new TaskListItem("download", 0.5, TaskListItemState.Running),
+                new TaskListItem("config", 1.0, TaskListItemState.Succeeded),
+            ],
+            spinnerFrame: 0,
+            theme)
+            .Render(new Rect(0, 0, 40, 2), buffer);
+
+        Assert.Equal(theme.Primary, buffer[0, 0].Style);
+        Assert.Equal(theme.Success, buffer[0, 1].Style);
+        Assert.Contains("50%", ToRows(buffer)[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CommandMenu_RendersGroupsShortcutsMarkerAndActiveBadge()
+    {
+        var buffer = new CellBuffer(40, 5);
+        var theme = Theme.Dark;
+
+        new CommandMenu(
+            [
+                new CommandMenuItem("Models", "Roster", '1', Active: true),
+                new CommandMenuItem("Models", "Find Models", '2'),
+            ],
+            selectedIndex: 0,
+            theme)
+            .Render(new Rect(0, 0, 40, 5), buffer);
+
+        var rows = ToRows(buffer);
+        Assert.StartsWith("Models", rows[0]);
+        Assert.Contains("▶", rows[1], StringComparison.Ordinal);
+        Assert.Contains("1.", rows[1], StringComparison.Ordinal);
+        Assert.Contains("(active)", rows[1], StringComparison.Ordinal);
+        Assert.Equal(theme.Accent.WithBold(), buffer[6, 1].Style);
+    }
+
+    [Fact]
+    public void TypewriterText_RevealsTextElementPrefix()
+    {
+        var buffer = new CellBuffer(10, 1);
+
+        new TypewriterText("a😀b", visibleTextElements: 2, Style.Default)
+            .Render(new Rect(0, 0, 10, 1), buffer);
+
+        Assert.StartsWith("a😀", ToRows(buffer)[0]);
+    }
+
+    [Fact]
+    public void CountdownLine_RendersActionAndRemainingSeconds()
+    {
+        var buffer = new CellBuffer(50, 1);
+
+        new CountdownLine(3, "Launch", Style.Default)
+            .Render(new Rect(0, 0, 50, 1), buffer);
+
+        var row = ToRows(buffer)[0];
+        Assert.Contains("Launch", row, StringComparison.Ordinal);
+        Assert.Contains("3s", row, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GlowText_ChangesStyleAcrossPhase()
+    {
+        var low = new Color(10, 20, 30);
+        var high = new Color(200, 210, 220);
+        var first = new CellBuffer(10, 1);
+        var second = new CellBuffer(10, 1);
+
+        new GlowText("glow", 0, low, high).Render(new Rect(0, 0, 10, 1), first);
+        new GlowText("glow", Math.PI / 2, low, high).Render(new Rect(0, 0, 10, 1), second);
+
+        Assert.NotEqual(first[0, 0].Style, second[0, 0].Style);
     }
 }

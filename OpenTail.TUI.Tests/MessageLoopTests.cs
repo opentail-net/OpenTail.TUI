@@ -20,6 +20,19 @@ public class MessageLoopTests
         }
     }
 
+    private sealed class BlockingViewModel(ManualResetEventSlim enteredView, ManualResetEventSlim releaseView) : IModel
+    {
+        public Cmd? Init() => null;
+
+        public (IModel Model, Cmd? Cmd) Update(IMsg msg) => (new CounterModel(1), null);
+
+        public void View(Rect area, CellBuffer buffer)
+        {
+            enteredView.Set();
+            releaseView.Wait(TestContext.Current.CancellationToken);
+        }
+    }
+
     [Fact]
     public void Dispatch_UpdatesModel_ForOrdinaryMessage()
     {
@@ -76,5 +89,41 @@ public class MessageLoopTests
 
         Assert.Equal("first", ((TaggedMsg)first).Tag);
         Assert.Equal("second", ((TaggedMsg)second).Tag);
+    }
+
+    [Fact]
+    public async Task RunCommand_ReportsThrownExceptionAsMessage()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var channel = Channel.CreateUnbounded<IMsg>();
+        var loop = new MessageLoop(new CounterModel(0), channel.Reader, channel.Writer);
+        var exception = new InvalidOperationException("boom");
+
+        loop.RunCommand(_ => Task.FromException<IMsg?>(exception), ct);
+
+        var msg = await channel.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(2), ct);
+        var failed = Assert.IsType<CommandFailedMsg>(msg);
+        Assert.Same(exception, failed.Exception);
+    }
+
+    [Fact]
+    public async Task View_AndDispatch_AreSerialized()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var enteredView = new ManualResetEventSlim();
+        using var releaseView = new ManualResetEventSlim();
+        var channel = Channel.CreateUnbounded<IMsg>();
+        var loop = new MessageLoop(new BlockingViewModel(enteredView, releaseView), channel.Reader, channel.Writer);
+        var viewTask = Task.Run(() => loop.View(new Rect(0, 0, 1, 1), new CellBuffer(1, 1)), ct);
+
+        Assert.True(enteredView.Wait(TimeSpan.FromSeconds(2), ct));
+        var dispatchTask = Task.Run(() => loop.Dispatch(new IncrementMsg(), ct), ct);
+        await Task.Delay(100, ct);
+        Assert.False(dispatchTask.IsCompleted);
+
+        releaseView.Set();
+        await viewTask.WaitAsync(TimeSpan.FromSeconds(2), ct);
+        await dispatchTask.WaitAsync(TimeSpan.FromSeconds(2), ct);
+        Assert.IsType<CounterModel>(loop.CurrentModel);
     }
 }

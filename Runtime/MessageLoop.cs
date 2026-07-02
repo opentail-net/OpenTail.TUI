@@ -9,19 +9,33 @@ namespace OpenTail.TUI.Runtime;
 /// </summary>
 public sealed class MessageLoop
 {
+    private readonly object _gate = new();
     private readonly ChannelReader<IMsg> _reader;
     private readonly ChannelWriter<IMsg> _writer;
 
     public MessageLoop(IModel initialModel, ChannelReader<IMsg> reader, ChannelWriter<IMsg> writer)
     {
-        CurrentModel = initialModel;
+        _currentModel = initialModel;
         _reader = reader;
         _writer = writer;
     }
 
-    public IModel CurrentModel { get; private set; }
+    private IModel _currentModel;
 
-    public Cmd? Start() => CurrentModel.Init();
+    public IModel CurrentModel
+    {
+        get
+        {
+            lock (_gate)
+                return _currentModel;
+        }
+    }
+
+    public Cmd? Start()
+    {
+        lock (_gate)
+            return _currentModel.Init();
+    }
 
     /// <summary>Reads and dispatches messages until a <see cref="QuitMsg"/> arrives or
     /// <paramref name="token"/> is cancelled. Only used for headless/standalone scenarios —
@@ -39,12 +53,14 @@ public sealed class MessageLoop
 
     public void Dispatch(IMsg msg, CancellationToken token)
     {
+        Cmd? cmd = null;
+
         switch (msg)
         {
             case BatchMsg batch:
             {
-                foreach (var cmd in batch.Cmds)
-                    RunCommand(cmd, token);
+                foreach (var childCmd in batch.Cmds)
+                    RunCommand(childCmd, token);
                 break;
             }
 
@@ -56,13 +72,24 @@ public sealed class MessageLoop
 
             default:
             {
-                var (nextModel, cmd) = CurrentModel.Update(msg);
-                CurrentModel = nextModel;
-                if (cmd is not null)
-                    RunCommand(cmd, token);
+                lock (_gate)
+                {
+                    var (nextModel, nextCmd) = _currentModel.Update(msg);
+                    _currentModel = nextModel;
+                    cmd = nextCmd;
+                }
                 break;
             }
         }
+
+        if (cmd is not null)
+            RunCommand(cmd, token);
+    }
+
+    public void View(Rect area, CellBuffer buffer)
+    {
+        lock (_gate)
+            _currentModel.View(area, buffer);
     }
 
     public void RunCommand(Cmd cmd, CancellationToken token) => _ = RunCommandAsync(cmd, token);
@@ -76,6 +103,11 @@ public sealed class MessageLoop
         }
         catch (OperationCanceledException)
         {
+            return;
+        }
+        catch (Exception ex)
+        {
+            await _writer.WriteAsync(new CommandFailedMsg(ex), token).ConfigureAwait(false);
             return;
         }
 
@@ -94,6 +126,11 @@ public sealed class MessageLoop
             }
             catch (OperationCanceledException)
             {
+                return;
+            }
+            catch (Exception ex)
+            {
+                await _writer.WriteAsync(new CommandFailedMsg(ex), token).ConfigureAwait(false);
                 return;
             }
 

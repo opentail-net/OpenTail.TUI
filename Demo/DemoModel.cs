@@ -8,11 +8,31 @@ internal sealed class DemoModel(
     IReadOnlyList<string> logLines,
     ViewportState logScroll) : IModel
 {
+    private static readonly Theme AppTheme = Theme.Dark;
+
     private static readonly IReadOnlyList<TableColumn> RosterColumns =
     [
         new TableColumn("Model", ColumnWidth.Star(2)),
         new TableColumn("Provider", ColumnWidth.Fixed(10)),
         new TableColumn("Status", ColumnWidth.Star(1)),
+    ];
+
+    private static readonly IReadOnlyList<CommandMenuItem> MenuItems =
+    [
+        new("Models", "Roster", '1', Active: true, Detail: "local and cloud models"),
+        new("Models", "Find Models", '2', Detail: "search, pull, configure"),
+        new("Benchmarks", "Readiness Tests", '3', Badge: "new", Detail: "quick confidence checks"),
+        new("Benchmarks", "Crucible", '4', Detail: "survival benchmark"),
+        new("Diagnostics", "Live Tail", '5', Detail: "logs and health"),
+        new("Diagnostics", "Scan Again", '6', Detail: "refresh providers"),
+    ];
+
+    private IReadOnlyList<TaskListItem> Tasks =>
+    [
+        new("compile_check", 0.72 + (Math.Sin(spinnerFrame / 3.0) * 0.03), TaskListItemState.Running, "validating"),
+        new("download model manifest", 1.0, TaskListItemState.Succeeded, "done"),
+        new("tail worker log", null, TaskListItemState.Running, "live"),
+        new("warm test runner", 0.38, TaskListItemState.Warning, "retrying"),
     ];
 
     private static readonly IReadOnlyList<IReadOnlyList<string>> RosterRows =
@@ -25,7 +45,7 @@ internal sealed class DemoModel(
     ];
 
     public static DemoModel Initial() => new(
-        ["Roster", "Find Models", "Readiness Tests", "AI Chat", "Live Tail", "Scan Again"],
+        MenuItems.Select(item => item.Label).ToArray(),
         0,
         new TextInputState("this is a deliberately long line of sample text so there's something worth clicking into the middle of", 0),
         0,
@@ -37,7 +57,7 @@ internal sealed class DemoModel(
     public (IModel Model, Cmd? Cmd) Update(IMsg msg)
     {
         if (msg is TickMsg)
-            return (WithSpinnerFrame(spinnerFrame + 1), Tick());
+            return (WithSpinnerFrame(spinnerFrame + 1).WithLogScroll(logScroll.ScrollToBottom(logLines.Count, 8)), Tick());
 
         if (msg is MouseMsg { Button: MouseButton.Left } mouse)
             return (HandleClick(mouse), null);
@@ -70,34 +90,75 @@ internal sealed class DemoModel(
         buffer.Clear();
 
         var (header, _) = area.SplitRows(1);
-        new Text(
-            " OpenTail.TUI Demo — click/arrows: list · click/type: edit input · PgUp/PgDn: scroll log · Esc/q: quit",
-            Style.Default.WithBold().WithForeground(Color.Cyan)).Render(header, buffer);
+        new StatusBar(
+            [
+                new Span(" OpenTail.TUI ", AppTheme.Highlight),
+                new Span("live dashboard", AppTheme.Primary),
+                new Span("  Esc/q quit", AppTheme.Muted),
+            ],
+            [
+                new Span("frame ", AppTheme.Muted),
+                new Span(spinnerFrame.ToString(System.Globalization.CultureInfo.InvariantCulture), AppTheme.Accent),
+                new Span($"  {DateTime.Now:HH:mm:ss} ", AppTheme.Muted),
+            ],
+            AppTheme.PanelBorder).Render(header, buffer);
 
         var layout = ComputeLayout(area.Width, area.Height);
 
-        new Box("Screens", Style.Default.WithForeground(Color.DarkGray)).Render(layout.ListArea, buffer);
-        new ListView(items, selectedIndex, Style.Default, Style.Default.WithReverse())
+        new Box("Flight Deck", AppTheme.PanelBorder).Render(layout.ListArea, buffer);
+        new CommandMenu(MenuItems, selectedIndex, AppTheme)
             .Render(Box.Inner(layout.ListArea), buffer);
 
-        new Box("Log", Style.Default.WithForeground(Color.DarkGray)).Render(layout.LogArea, buffer);
-        new Viewport(logLines, logScroll, Style.Default, scrollbarStyle: Style.Default.WithForeground(Color.DarkGray))
+        new Box("Live Log", AppTheme.PanelBorder).Render(layout.LogArea, buffer);
+        new LogViewport(logLines, logScroll, AppTheme.Text,
+            [
+                new LogHighlightRule("ERROR", AppTheme.Error.WithBold()),
+                new LogHighlightRule("WARN", AppTheme.Warning.WithBold()),
+                new LogHighlightRule("retry", AppTheme.Warning),
+                new LogHighlightRule("200", AppTheme.Success),
+                new LogHighlightRule("42ms", AppTheme.Accent),
+            ],
+            scrollbarStyle: AppTheme.Muted)
             .Render(Box.Inner(layout.LogArea), buffer);
 
-        new Box("Roster", Style.Default.WithForeground(Color.DarkGray)).Render(layout.TableArea, buffer);
-        new Table(RosterColumns, RosterRows, Style.Default.WithBold(), Style.Default, Style.Default.WithForeground(Color.DarkGray))
-            .Render(Box.Inner(layout.TableArea), buffer);
+        var (taskArea, rosterArea) = layout.TableArea.SplitRows(Math.Min(5, Math.Max(0, layout.TableArea.Height)));
+        new Box("Tasks", AppTheme.PanelBorder).Render(taskArea, buffer);
+        new TaskList(Tasks, spinnerFrame, AppTheme).Render(Box.Inner(taskArea), buffer);
 
-        new Box("Input", Style.Default.WithForeground(Color.DarkGray)).Render(layout.InputBoxArea, buffer);
-        new TextInput(input, Style.Default, Style.Default.WithReverse())
+        new Box("Roster", AppTheme.PanelBorder).Render(rosterArea, buffer);
+        new Table(RosterColumns, RosterRows, AppTheme.Primary.WithBold(), AppTheme.Text, AppTheme.Muted)
+            .Render(Box.Inner(rosterArea), buffer);
+
+        new Box("Input", AppTheme.PanelBorder).Render(layout.InputBoxArea, buffer);
+        new TextInput(input, AppTheme.Text, AppTheme.Highlight)
             .Render(Box.Inner(layout.InputBoxArea), buffer);
 
-        new Spinner(spinnerFrame, Style.Default.WithForeground(Color.Yellow))
+        new Spinner(spinnerFrame, AppTheme.Warning)
             .Render(new Rect(layout.FooterArea.X, layout.FooterArea.Y, 1, 1), buffer);
-        new Text($" frame {spinnerFrame}", Style.Default.WithForeground(Color.DarkGray))
+        new GlowText(
+                "preflight glow · typed theatre · pulse reveal",
+                spinnerFrame / 5.0,
+                new Color(180, 100, 40),
+                new Color(250, 250, 250),
+                speed: 1.2)
             .Render(new Rect(layout.FooterArea.X + 2, layout.FooterArea.Y, Math.Max(0, layout.FooterArea.Width - 2), 1), buffer);
-        new Rule(style: Style.Default.WithForeground(Color.DarkGray))
+        new TypewriterText(
+                "Welcome aboard, Architect.",
+                Math.Min("Welcome aboard, Architect.".Length, spinnerFrame % 36),
+                AppTheme.Primary.WithBold())
             .Render(new Rect(layout.FooterArea.X, layout.FooterArea.Y + 1, layout.FooterArea.Width, 1), buffer);
+        new PulseRevealText(
+                "PASS · response accepted",
+                spinnerFrame / 8.0,
+                AppTheme.Success.WithBold())
+            .Render(new Rect(layout.FooterArea.X, layout.FooterArea.Y + 2, Math.Max(0, layout.FooterArea.Width / 2), 1), buffer);
+        new CountdownLine(
+                Math.Max(0, 5 - (spinnerFrame % 60 / 12)),
+                "Launch",
+                AppTheme.Warning)
+            .Render(new Rect(layout.FooterArea.X + Math.Max(0, layout.FooterArea.Width / 2), layout.FooterArea.Y + 2, Math.Max(0, layout.FooterArea.Width / 2), 1), buffer);
+        new Rule(style: AppTheme.PanelBorder)
+            .Render(new Rect(layout.FooterArea.X, layout.FooterArea.Y + 3, layout.FooterArea.Width, 1), buffer);
     }
 
     private DemoModel HandleClick(MouseMsg mouse)
@@ -105,7 +166,7 @@ internal sealed class DemoModel(
         var layout = ComputeLayout(mouse.TerminalWidth, mouse.TerminalHeight);
 
         var listInner = Box.Inner(layout.ListArea);
-        var listHit = ListView.HitTest(listInner, items.Count, selectedIndex, mouse.Y);
+        var listHit = CommandMenu.HitTest(listInner, MenuItems, mouse.Y);
         if (listHit is { } index)
             return WithSelection(index);
 
@@ -138,7 +199,7 @@ internal sealed class DemoModel(
         var (_, body) = area.SplitRows(1);
         var (listArea, rest) = body.SplitColumns(24);
 
-        var (topPart, footerArea) = rest.SplitRows(Math.Max(0, rest.Height - 3));
+        var (topPart, footerArea) = rest.SplitRows(Math.Max(0, rest.Height - 5));
         var (logArea, afterLog) = topPart.SplitRows(Math.Max(0, topPart.Height - 8 - 3));
         var (tableArea, inputBoxArea) = afterLog.SplitRows(8);
 
@@ -150,10 +211,12 @@ internal sealed class DemoModel(
         var lines = new List<string>
         {
             "[preflight] checking Ollama endpoint http://localhost:11434 ...",
-            "[preflight] Ollama reachable, 4 models found",
+            "[preflight] Ollama reachable, 4 models found 200 42ms",
             "[preflight] checking LM Studio endpoint http://localhost:1234 ...",
             "[preflight] LM Studio reachable, 2 models found",
             "[discovery] scanning model roster ...",
+            "[WARN] retry shard-3 after transient timeout",
+            "[ERROR] synthetic example: stale cache entry ignored",
         };
 
         for (var i = 0; i < 30; i++)

@@ -9,13 +9,15 @@ public readonly record struct TextInputState(string Value, int Cursor)
 
     public TextInputState HandleKey(KeyMsg key)
     {
+        var cursor = ClampToTextElementBoundary(Value, Cursor);
+
         switch (key.Key)
         {
             case ConsoleKey.LeftArrow:
-                return this with { Cursor = Math.Max(0, Cursor - 1) };
+                return this with { Cursor = PreviousTextElementBoundary(Value, cursor) };
 
             case ConsoleKey.RightArrow:
-                return this with { Cursor = Math.Min(Value.Length, Cursor + 1) };
+                return this with { Cursor = NextTextElementBoundary(Value, cursor) };
 
             case ConsoleKey.Home:
                 return this with { Cursor = 0 };
@@ -24,27 +26,79 @@ public readonly record struct TextInputState(string Value, int Cursor)
                 return this with { Cursor = Value.Length };
 
             case ConsoleKey.Backspace:
-                return Cursor == 0
+                if (cursor == 0)
+                    return this;
+
+                var previous = PreviousTextElementBoundary(Value, cursor);
+                return previous == cursor
                     ? this
-                    : new TextInputState(Value.Remove(Cursor - 1, 1), Cursor - 1);
+                    : new TextInputState(Value.Remove(previous, cursor - previous), previous);
 
             case ConsoleKey.Delete:
-                return Cursor >= Value.Length
+                if (cursor >= Value.Length)
+                    return this;
+
+                var next = NextTextElementBoundary(Value, cursor);
+                return next == cursor
                     ? this
-                    : this with { Value = Value.Remove(Cursor, 1) };
+                    : new TextInputState(Value.Remove(cursor, next - cursor), cursor);
 
             default:
                 if (char.IsControl(key.Char))
                     return this;
 
-                var next = Value.Insert(Cursor, key.Char.ToString());
-                return new TextInputState(next, Cursor + 1);
+                var inserted = Value.Insert(cursor, key.Char.ToString());
+                return new TextInputState(inserted, cursor + 1);
         }
     }
 
     /// <summary>Sets the cursor to an absolute string index, clamped to the value's bounds —
     /// what a mouse click resolves to via <see cref="TextInput.HitTest"/>.</summary>
-    public TextInputState MoveCursorTo(int index) => this with { Cursor = Math.Clamp(index, 0, Value.Length) };
+    public TextInputState MoveCursorTo(int index) => this with { Cursor = ClampToTextElementBoundary(Value, index) };
+
+    internal static int ClampToTextElementBoundary(string value, int index)
+    {
+        index = Math.Clamp(index, 0, value.Length);
+        var starts = StringInfo.ParseCombiningCharacters(value);
+        if (starts.Length == 0)
+            return 0;
+
+        var closest = 0;
+        foreach (var start in starts)
+        {
+            if (start > index)
+                break;
+            closest = start;
+        }
+
+        return index == value.Length ? value.Length : closest;
+    }
+
+    internal static int PreviousTextElementBoundary(string value, int cursor)
+    {
+        cursor = ClampToTextElementBoundary(value, cursor);
+        var previous = 0;
+        foreach (var start in StringInfo.ParseCombiningCharacters(value))
+        {
+            if (start >= cursor)
+                break;
+            previous = start;
+        }
+
+        return previous;
+    }
+
+    internal static int NextTextElementBoundary(string value, int cursor)
+    {
+        cursor = ClampToTextElementBoundary(value, cursor);
+        foreach (var start in StringInfo.ParseCombiningCharacters(value))
+        {
+            if (start > cursor)
+                return start;
+        }
+
+        return value.Length;
+    }
 }
 
 public sealed class TextInput(TextInputState state, Style style, Style cursorStyle) : IWidget
@@ -54,11 +108,13 @@ public sealed class TextInput(TextInputState state, Style style, Style cursorSty
         if (area.Width <= 0 || area.Height <= 0)
             return;
 
-        var offset = ComputeScrollOffset(state.Value.Length, state.Cursor, area.Width);
+        var cursor = TextInputState.Empty with { Value = state.Value, Cursor = state.Cursor };
+        cursor = cursor.MoveCursorTo(cursor.Cursor);
+        var offset = ComputeScrollOffset(state.Value, cursor.Cursor, area.Width);
         var visible = offset < state.Value.Length ? state.Value[offset..] : string.Empty;
         buffer.SetText(area.X, area.Y, visible, style, area.Width);
 
-        var cursorColumn = area.X + (state.Cursor - offset);
+        var cursorColumn = area.X + TextWidth.MeasureText(state.Value[offset..cursor.Cursor]);
         if (cursorColumn < area.X || cursorColumn >= area.Right || cursorColumn >= buffer.Width || area.Y < 0 || area.Y >= buffer.Height)
             return;
 
@@ -75,20 +131,49 @@ public sealed class TextInput(TextInputState state, Style style, Style cursorSty
         if (area.Width <= 0)
             return state.Cursor;
 
-        var offset = ComputeScrollOffset(state.Value.Length, state.Cursor, area.Width);
+        state = state.MoveCursorTo(state.Cursor);
+        var offset = ComputeScrollOffset(state.Value, state.Cursor, area.Width);
         var column = Math.Clamp(clickX - area.X, 0, area.Width - 1);
-        return Math.Clamp(offset + column, 0, state.Value.Length);
+        var targetWidth = 0;
+        var elements = StringInfo.GetTextElementEnumerator(state.Value[offset..]);
+        while (elements.MoveNext())
+        {
+            var text = elements.GetTextElement();
+            var nextWidth = targetWidth + TextWidth.MeasureText(text);
+            if (nextWidth > column)
+                break;
+
+            offset += text.Length;
+            targetWidth = nextWidth;
+        }
+
+        return Math.Clamp(offset, 0, state.Value.Length);
     }
 
     /// <summary>Right-biased, stateless scroll: the window always shows as much of the string as
     /// fits ending at the cursor once the cursor would otherwise run off the right edge. Being a
     /// pure function of (value length, cursor, width) — no memory of a prior offset — is what
     /// lets Render and HitTest share it and always agree on what's actually on screen.</summary>
-    private static int ComputeScrollOffset(int valueLength, int cursor, int visibleWidth)
+    private static int ComputeScrollOffset(string value, int cursor, int visibleWidth)
     {
         if (visibleWidth <= 0)
             return 0;
 
-        return Math.Max(0, cursor - visibleWidth + 1);
+        cursor = Math.Clamp(cursor, 0, value.Length);
+        var offset = cursor;
+        var width = 0;
+        while (offset > 0)
+        {
+            var previous = TextInputState.PreviousTextElementBoundary(value, offset);
+            var element = value[previous..offset];
+            var elementWidth = TextWidth.MeasureText(element);
+            if (width + elementWidth > visibleWidth - 1)
+                break;
+
+            width += elementWidth;
+            offset = previous;
+        }
+
+        return offset;
     }
 }
