@@ -1,0 +1,191 @@
+namespace OpenTail.TUI.Terminal;
+
+/// <summary>Owns the actual console I/O: reads key events on a polling loop (cooperatively
+/// cancellable — no blocking <see cref="Console.ReadKey()"/> call left dangling at shutdown),
+/// reports current terminal size, and writes painted patches. Enters the alt-screen buffer at
+/// start and restores the caller's original screen content at stop.</summary>
+public sealed class TerminalDriver
+{
+    private const string Esc = "";
+
+    private readonly ChannelWriter<IMsg> _writer;
+    private bool _cursorHidden;
+    private bool _altScreenActive;
+
+    public TerminalDriver(ChannelWriter<IMsg> writer)
+    {
+        _writer = writer;
+    }
+
+    public void Start(CancellationToken cancellationToken)
+    {
+        Console.OutputEncoding = Encoding.UTF8;
+        EnterAltScreen();
+        HideCursor();
+        _ = Task.Run(() => RunInputLoopAsync(cancellationToken), cancellationToken);
+    }
+
+    public void Stop()
+    {
+        ShowCursor();
+        ExitAltScreen();
+        NativeConsole.RestoreMode();
+    }
+
+    public (int Width, int Height) CurrentSize()
+    {
+        try
+        {
+            return (Math.Max(1, Console.WindowWidth), Math.Max(1, Console.WindowHeight));
+        }
+        catch (IOException)
+        {
+            return (80, 24);
+        }
+    }
+
+    public void ApplyPatches(IReadOnlyList<CellPatch> patches)
+    {
+        var sequence = AnsiWriter.BuildPatches(patches);
+        if (sequence.Length > 0)
+            Console.Out.Write(sequence);
+    }
+
+    /// <summary>Hard-clears the real screen. Cell-diff patches alone assume the terminal's actual
+    /// contents match what we last painted, and that assumption doesn't hold across a resize —
+    /// buffer reallocation/reflow on the terminal side isn't guaranteed to line up with our diff
+    /// model, so stale glyphs can survive in cells the new frame doesn't happen to touch. Called
+    /// once whenever <see cref="TuiApp"/> detects a size change, before the next full repaint.</summary>
+    public void Clear()
+    {
+        Console.Out.Write(Esc + "[2J" + Esc + "[3J" + Esc + "[H");
+    }
+
+    public void HideCursor()
+    {
+        if (_cursorHidden) return;
+        Console.Out.Write(Esc + "[?25l");
+        _cursorHidden = true;
+    }
+
+    public void ShowCursor()
+    {
+        if (!_cursorHidden) return;
+        Console.Out.Write(Esc + "[?25h");
+        _cursorHidden = false;
+    }
+
+    public void EnterAltScreen()
+    {
+        if (_altScreenActive) return;
+        Console.Out.Write(Esc + "[?1049h");
+        _altScreenActive = true;
+    }
+
+    public void ExitAltScreen()
+    {
+        if (!_altScreenActive) return;
+        Console.Out.Write(Esc + "[?1049l");
+        _altScreenActive = false;
+    }
+
+    private async Task RunInputLoopAsync(CancellationToken cancellationToken)
+    {
+        if (Console.IsInputRedirected)
+        {
+            // No real key input will ever arrive (piped/CI/non-interactive input); polling
+            // Console.KeyAvailable in that case throws InvalidOperationException. Idle until
+            // cancelled instead of spinning or crashing the input loop.
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+
+            return;
+        }
+
+        // Mouse support means bypassing Console.ReadKey entirely — it silently discards mouse
+        // records internally, and it can't safely run alongside a second reader on the same
+        // input queue. NativeConsole owns both key and mouse decoding when it's available;
+        // Console.ReadKey remains as a keyboard-only fallback for anywhere the native calls
+        // don't work (non-Windows, non-console stdin, sandboxed environments, etc.).
+        if (NativeConsole.TryEnableMouseInput())
+            await RunNativeInputLoopAsync(cancellationToken).ConfigureAwait(false);
+        else
+            await RunFallbackKeyInputLoopAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task RunNativeInputLoopAsync(CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            var result = NativeConsole.TryReadEvent(out var evt);
+            switch (result)
+            {
+                case NativeConsole.ReadResult.Actionable when evt.IsMouse:
+                {
+                    var (width, height) = CurrentSize();
+                    var msg = new MouseMsg(evt.MouseX, evt.MouseY, evt.MouseButton, width, height);
+                    await _writer.WriteAsync(msg, cancellationToken).ConfigureAwait(false);
+                    break;
+                }
+
+                case NativeConsole.ReadResult.Actionable:
+                {
+                    var msg = new KeyMsg(evt.Key, evt.Char, evt.Shift, evt.Alt, evt.Control);
+                    await _writer.WriteAsync(msg, cancellationToken).ConfigureAwait(false);
+                    break;
+                }
+
+                case NativeConsole.ReadResult.Consumed:
+                    // More records may already be queued behind this one — keep draining
+                    // without sleeping, otherwise a burst of mouse-move events lags input.
+                    continue;
+
+                case NativeConsole.ReadResult.Empty:
+                default:
+                    try
+                    {
+                        await Task.Delay(15, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return;
+                    }
+
+                    break;
+            }
+        }
+    }
+
+    private async Task RunFallbackKeyInputLoopAsync(CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            if (Console.KeyAvailable)
+            {
+                var key = Console.ReadKey(intercept: true);
+                var msg = new KeyMsg(
+                    key.Key,
+                    key.KeyChar,
+                    key.Modifiers.HasFlag(ConsoleModifiers.Shift),
+                    key.Modifiers.HasFlag(ConsoleModifiers.Alt),
+                    key.Modifiers.HasFlag(ConsoleModifiers.Control));
+                await _writer.WriteAsync(msg, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
+            try
+            {
+                await Task.Delay(15, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
+    }
+}

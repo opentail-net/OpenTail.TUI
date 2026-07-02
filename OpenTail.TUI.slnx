@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="OpenTail.TUI.csproj" />
+  <Project Path="OpenTail.TUI.Tests\OpenTail.TUI.Tests.csproj" />
+  <Project Path="Demo\OpenTail.TUI.Demo.csproj" />
+</Solution>

@@ -1,0 +1,198 @@
+using System.Runtime.InteropServices;
+
+namespace OpenTail.TUI.Terminal;
+
+/// <summary>
+/// Windows-native console input via <c>ReadConsoleInput</c>, source-generated P/Invoke
+/// (<c>[LibraryImport]</c> — no reflection, fully AOT/trim-safe). <c>Console.ReadKey</c> only
+/// ever surfaces keyboard events; it silently discards mouse records internally, and there's no
+/// way to run it alongside a second reader on the same input queue (whichever call gets to a
+/// queued record first consumes it). So mouse support means replacing the reader entirely rather
+/// than adding a second one — this class is that replacement, decoding both key and mouse
+/// records from the single OS-level input queue itself.
+/// </summary>
+internal static partial class NativeConsole
+{
+    private const int StdInputHandle = -10;
+
+    private const uint EnableMouseInput = 0x0010;
+    private const uint EnableWindowInput = 0x0008;
+    private const uint EnableExtendedFlags = 0x0080;
+    private const uint EnableQuickEditMode = 0x0040;
+
+    private const ushort KeyEventType = 1;
+    private const ushort MouseEventType = 2;
+
+    private const uint FromLeft1stButtonPressed = 0x0001;
+    private const uint RightmostButtonPressed = 0x0002;
+
+    private const uint RightAltPressed = 0x0001;
+    private const uint LeftAltPressed = 0x0002;
+    private const uint RightCtrlPressed = 0x0004;
+    private const uint LeftCtrlPressed = 0x0008;
+    private const uint ShiftPressed = 0x0010;
+
+    private static nint _inputHandle;
+    private static uint _originalMode;
+    private static bool _modeCaptured;
+
+    public enum ReadResult
+    {
+        /// <summary>Nothing queued right now — caller should back off briefly before polling again.</summary>
+        Empty,
+
+        /// <summary>A record was read and discarded (key-up, mouse move/wheel, etc.) — more may
+        /// be queued immediately behind it, so the caller should poll again without sleeping.</summary>
+        Consumed,
+
+        /// <summary><paramref name="evt"/> is populated with a real key press or mouse click.</summary>
+        Actionable,
+    }
+
+    /// <summary>Grabs the console input handle and switches on mouse reporting. Windows'
+    /// "QuickEdit Mode" is on by default and captures mouse clicks for text selection instead of
+    /// delivering them to the app, so that has to be explicitly turned off — <c>ENABLE_EXTENDED_FLAGS</c>
+    /// is required for that bit to actually take effect. Returns false (leaving the console mode
+    /// untouched) if anything about this fails, e.g. not running on a real Windows console.</summary>
+    public static bool TryEnableMouseInput()
+    {
+        try
+        {
+            _inputHandle = GetStdHandle(StdInputHandle);
+            if (_inputHandle == nint.Zero || _inputHandle == new nint(-1))
+                return false;
+
+            if (!GetConsoleMode(_inputHandle, out _originalMode))
+                return false;
+
+            _modeCaptured = true;
+
+            var newMode = (_originalMode & ~EnableQuickEditMode) | EnableExtendedFlags | EnableMouseInput | EnableWindowInput;
+            return SetConsoleMode(_inputHandle, newMode);
+        }
+        catch (DllNotFoundException)
+        {
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static void RestoreMode()
+    {
+        if (_modeCaptured && _inputHandle != nint.Zero)
+            SetConsoleMode(_inputHandle, _originalMode);
+    }
+
+    public static ReadResult TryReadEvent(out ConsoleInputEvent evt)
+    {
+        evt = default;
+
+        if (_inputHandle == nint.Zero)
+            return ReadResult.Empty;
+
+        if (!GetNumberOfConsoleInputEvents(_inputHandle, out var count) || count == 0)
+            return ReadResult.Empty;
+
+        var buffer = new InputRecord[1];
+        if (!ReadConsoleInput(_inputHandle, buffer, 1, out var read) || read == 0)
+            return ReadResult.Empty;
+
+        var record = buffer[0];
+
+        if (record.EventType == KeyEventType && record.KeyDown != 0)
+        {
+            evt = ConsoleInputEvent.FromKey((ConsoleKey)record.VirtualKeyCode, (char)record.UnicodeChar, record.KeyControlKeyState);
+            return ReadResult.Actionable;
+        }
+
+        if (record.EventType == MouseEventType && record.EventFlags == 0)
+        {
+            if ((record.ButtonState & FromLeft1stButtonPressed) != 0)
+            {
+                evt = ConsoleInputEvent.FromMouse(record.MouseX, record.MouseY, Runtime.MouseButton.Left);
+                return ReadResult.Actionable;
+            }
+
+            if ((record.ButtonState & RightmostButtonPressed) != 0)
+            {
+                evt = ConsoleInputEvent.FromMouse(record.MouseX, record.MouseY, Runtime.MouseButton.Right);
+                return ReadResult.Actionable;
+            }
+        }
+
+        return ReadResult.Consumed;
+    }
+
+    // INPUT_RECORD is a native union (EventType tag + KEY_EVENT_RECORD/MOUSE_EVENT_RECORD/...
+    // sharing the same 16 bytes from offset 4). Both records happen to be the same size, so one
+    // explicit-layout struct covering the fields from each we actually care about is enough —
+    // whichever fields don't apply to the current EventType are simply never read.
+    [StructLayout(LayoutKind.Explicit, Size = 20)]
+    private struct InputRecord
+    {
+        [FieldOffset(0)] public ushort EventType;
+
+        [FieldOffset(4)] public int KeyDown;
+        [FieldOffset(10)] public ushort VirtualKeyCode;
+        [FieldOffset(14)] public ushort UnicodeChar;
+        [FieldOffset(16)] public uint KeyControlKeyState;
+
+        [FieldOffset(4)] public short MouseX;
+        [FieldOffset(6)] public short MouseY;
+        [FieldOffset(8)] public uint ButtonState;
+        [FieldOffset(16)] public uint EventFlags;
+    }
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    private static partial nint GetStdHandle(int nStdHandle);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetConsoleMode(nint hConsoleHandle, out uint lpMode);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetConsoleMode(nint hConsoleHandle, uint dwMode);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetNumberOfConsoleInputEvents(nint hConsoleInput, out uint lpNumberOfEvents);
+
+    [LibraryImport("kernel32.dll", EntryPoint = "ReadConsoleInputW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool ReadConsoleInput(nint hConsoleInput, [Out] InputRecord[] lpBuffer, uint nLength, out uint lpNumberOfEventsRead);
+
+    internal readonly struct ConsoleInputEvent
+    {
+        public bool IsMouse { get; private init; }
+        public ConsoleKey Key { get; private init; }
+        public char Char { get; private init; }
+        public bool Shift { get; private init; }
+        public bool Alt { get; private init; }
+        public bool Control { get; private init; }
+        public int MouseX { get; private init; }
+        public int MouseY { get; private init; }
+        public Runtime.MouseButton MouseButton { get; private init; }
+
+        public static ConsoleInputEvent FromKey(ConsoleKey key, char ch, uint controlKeyState) => new()
+        {
+            IsMouse = false,
+            Key = key,
+            Char = ch,
+            Shift = (controlKeyState & ShiftPressed) != 0,
+            Alt = (controlKeyState & (LeftAltPressed | RightAltPressed)) != 0,
+            Control = (controlKeyState & (LeftCtrlPressed | RightCtrlPressed)) != 0,
+        };
+
+        public static ConsoleInputEvent FromMouse(int x, int y, Runtime.MouseButton button) => new()
+        {
+            IsMouse = true,
+            MouseX = x,
+            MouseY = y,
+            MouseButton = button,
+        };
+    }
+}

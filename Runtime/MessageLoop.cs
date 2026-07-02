@@ -1,0 +1,104 @@
+namespace OpenTail.TUI.Runtime;
+
+/// <summary>
+/// The Elm-architecture dispatch loop, deliberately kept independent of any terminal I/O
+/// (see <see cref="TuiApp"/> for that). This is what makes <see cref="IModel.Update"/> semantics
+/// — including <see cref="BatchMsg"/>/<see cref="SequenceMsg"/> fan-out — testable headlessly:
+/// feed messages into a plain <see cref="Channel{T}"/> and assert on <see cref="CurrentModel"/>
+/// or on what comes back out the writer side.
+/// </summary>
+public sealed class MessageLoop
+{
+    private readonly ChannelReader<IMsg> _reader;
+    private readonly ChannelWriter<IMsg> _writer;
+
+    public MessageLoop(IModel initialModel, ChannelReader<IMsg> reader, ChannelWriter<IMsg> writer)
+    {
+        CurrentModel = initialModel;
+        _reader = reader;
+        _writer = writer;
+    }
+
+    public IModel CurrentModel { get; private set; }
+
+    public Cmd? Start() => CurrentModel.Init();
+
+    /// <summary>Reads and dispatches messages until a <see cref="QuitMsg"/> arrives or
+    /// <paramref name="token"/> is cancelled. Only used for headless/standalone scenarios —
+    /// <see cref="TuiApp"/> drives the loop itself so it can interleave rendering.</summary>
+    public async Task RunAsync(CancellationToken token)
+    {
+        await foreach (var msg in _reader.ReadAllAsync(token).ConfigureAwait(false))
+        {
+            if (msg is QuitMsg)
+                return;
+
+            Dispatch(msg, token);
+        }
+    }
+
+    public void Dispatch(IMsg msg, CancellationToken token)
+    {
+        switch (msg)
+        {
+            case BatchMsg batch:
+            {
+                foreach (var cmd in batch.Cmds)
+                    RunCommand(cmd, token);
+                break;
+            }
+
+            case SequenceMsg sequence:
+            {
+                _ = RunSequenceAsync(sequence.Cmds, token);
+                break;
+            }
+
+            default:
+            {
+                var (nextModel, cmd) = CurrentModel.Update(msg);
+                CurrentModel = nextModel;
+                if (cmd is not null)
+                    RunCommand(cmd, token);
+                break;
+            }
+        }
+    }
+
+    public void RunCommand(Cmd cmd, CancellationToken token) => _ = RunCommandAsync(cmd, token);
+
+    private async Task RunCommandAsync(Cmd cmd, CancellationToken token)
+    {
+        IMsg? result;
+        try
+        {
+            result = await cmd(token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (result is not null)
+            await _writer.WriteAsync(result, token).ConfigureAwait(false);
+    }
+
+    private async Task RunSequenceAsync(IReadOnlyList<Cmd> cmds, CancellationToken token)
+    {
+        foreach (var cmd in cmds)
+        {
+            IMsg? result;
+            try
+            {
+                result = await cmd(token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            if (result is not null)
+                await _writer.WriteAsync(result, token).ConfigureAwait(false);
+        }
+    }
+}
