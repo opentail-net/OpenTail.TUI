@@ -25,9 +25,8 @@ public readonly record struct TableColumn(string Header, ColumnWidth Width);
 
 public sealed class Table(
     IReadOnlyList<TableColumn> columns,
-    IReadOnlyList<IReadOnlyList<string>> rows,
+    IReadOnlyList<IReadOnlyList<Span>> rows,
     Style headerStyle,
-    Style rowStyle,
     Style? dividerStyle = null) : IWidget
 {
     public void Render(Rect area, CellBuffer buffer)
@@ -60,8 +59,10 @@ public sealed class Table(
             x = area.X;
             for (var c = 0; c < columns.Count; c++)
             {
-                var cellText = c < row.Count ? row[c] : string.Empty;
-                buffer.SetText(x, y, cellText, rowStyle, widths[c]);
+                if (c < row.Count)
+                {
+                    buffer.SetText(x, y, row[c].Text, row[c].Style, widths[c]);
+                }
                 x += widths[c] + 1;
             }
 
