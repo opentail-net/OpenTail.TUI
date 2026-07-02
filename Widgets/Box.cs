@@ -7,10 +7,10 @@ public sealed class Box(string? title = null, Style borderStyle = default, Style
         if (area.Width < 2 || area.Height < 2)
             return;
 
-        buffer.SetCell(area.X, area.Y, new Rune('┌'), borderStyle);
-        buffer.SetCell(area.Right - 1, area.Y, new Rune('┐'), borderStyle);
-        buffer.SetCell(area.X, area.Bottom - 1, new Rune('└'), borderStyle);
-        buffer.SetCell(area.Right - 1, area.Bottom - 1, new Rune('┘'), borderStyle);
+        buffer.SetCell(area.X, area.Y, new Rune('╭'), borderStyle);
+        buffer.SetCell(area.Right - 1, area.Y, new Rune('╮'), borderStyle);
+        buffer.SetCell(area.X, area.Bottom - 1, new Rune('╰'), borderStyle);
+        buffer.SetCell(area.Right - 1, area.Bottom - 1, new Rune('╯'), borderStyle);
 
         for (var x = area.X + 1; x < area.Right - 1; x++)
         {

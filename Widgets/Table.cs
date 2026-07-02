@@ -27,46 +27,99 @@ public sealed class Table(
     IReadOnlyList<TableColumn> columns,
     IReadOnlyList<IReadOnlyList<Span>> rows,
     Style headerStyle,
-    Style? dividerStyle = null) : IWidget
+    Style? dividerStyle = null,
+    bool Bordered = false) : IWidget
 {
     public void Render(Rect area, CellBuffer buffer)
     {
         if (area.Width <= 0 || area.Height <= 0 || columns.Count == 0)
             return;
 
-        var widths = ResolveWidths(columns, area.Width);
+        var widths = ResolveWidths(columns, area.Width - (Bordered ? columns.Count + 1 : columns.Count - 1));
+        var divStyle = dividerStyle ?? headerStyle;
 
-        var x = area.X;
-        for (var c = 0; c < columns.Count; c++)
+        var y = area.Y;
+        if (Bordered)
         {
-            buffer.SetText(x, area.Y, columns[c].Header, headerStyle, widths[c]);
-            x += widths[c] + 1;
+            buffer.SetCell(area.X, y, new Rune('╭'), divStyle);
+            int curX = area.X + 1;
+            for (var c = 0; c < columns.Count; c++)
+            {
+                for (int i = 0; i < widths[c]; i++) buffer.SetCell(curX++, y, new Rune('─'), divStyle);
+                if (c < columns.Count - 1) buffer.SetCell(curX++, y, new Rune('┬'), divStyle);
+            }
+            buffer.SetCell(curX, y, new Rune('╮'), divStyle);
+            y++;
         }
 
-        var y = area.Y + 1;
+        var x = Bordered ? area.X + 1 : area.X;
+        if (Bordered) buffer.SetCell(area.X, y, new Rune('│'), divStyle);
+        for (var c = 0; c < columns.Count; c++)
+        {
+            buffer.SetText(x, y, columns[c].Header, headerStyle, widths[c]);
+            x += widths[c];
+            if (Bordered || c < columns.Count - 1)
+            {
+                buffer.SetCell(x, y, new Rune('│'), divStyle);
+                x++;
+            }
+        }
+        y++;
+
         if (y < area.Bottom)
         {
-            for (var col = area.X; col < area.Right; col++)
-                buffer.SetCell(col, y, new Rune('─'), dividerStyle ?? headerStyle);
+            if (Bordered)
+            {
+                buffer.SetCell(area.X, y, new Rune('├'), divStyle);
+                int curX = area.X + 1;
+                for (var c = 0; c < columns.Count; c++)
+                {
+                    for (int i = 0; i < widths[c]; i++) buffer.SetCell(curX++, y, new Rune('─'), divStyle);
+                    if (c < columns.Count - 1) buffer.SetCell(curX++, y, new Rune('┼'), divStyle);
+                }
+                buffer.SetCell(curX, y, new Rune('┤'), divStyle);
+            }
+            else
+            {
+                for (var col = area.X; col < area.Right; col++)
+                    buffer.SetCell(col, y, new Rune('─'), divStyle);
+            }
             y++;
         }
 
         foreach (var row in rows)
         {
-            if (y >= area.Bottom)
-                break;
+            if (y >= area.Bottom) break;
 
-            x = area.X;
+            x = Bordered ? area.X + 1 : area.X;
+            if (Bordered) buffer.SetCell(area.X, y, new Rune('│'), divStyle);
+            
             for (var c = 0; c < columns.Count; c++)
             {
                 if (c < row.Count)
                 {
                     buffer.SetText(x, y, row[c].Text, row[c].Style, widths[c]);
                 }
-                x += widths[c] + 1;
+                x += widths[c];
+                if (Bordered || c < columns.Count - 1)
+                {
+                    buffer.SetCell(x, y, new Rune('│'), divStyle);
+                    x++;
+                }
             }
-
             y++;
+        }
+
+        if (Bordered && y < area.Bottom)
+        {
+            buffer.SetCell(area.X, y, new Rune('╰'), divStyle);
+            int curX = area.X + 1;
+            for (var c = 0; c < columns.Count; c++)
+            {
+                for (int i = 0; i < widths[c]; i++) buffer.SetCell(curX++, y, new Rune('─'), divStyle);
+                if (c < columns.Count - 1) buffer.SetCell(curX++, y, new Rune('┴'), divStyle);
+            }
+            buffer.SetCell(curX, y, new Rune('╯'), divStyle);
         }
     }
 
