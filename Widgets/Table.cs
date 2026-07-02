@@ -28,7 +28,8 @@ public sealed class Table(
     IReadOnlyList<IReadOnlyList<Span>> rows,
     Style headerStyle,
     Style? dividerStyle = null,
-    bool Bordered = false) : IWidget
+    bool Bordered = false,
+    bool AlternateColors = false) : IWidget
 {
     public void Render(Rect area, CellBuffer buffer)
     {
@@ -87,6 +88,8 @@ public sealed class Table(
             y++;
         }
 
+        var altBg = new Color(30, 41, 59); // Slate 800
+        int rowIndex = 0;
         foreach (var row in rows)
         {
             if (y >= area.Bottom) break;
@@ -96,11 +99,23 @@ public sealed class Table(
             
             for (var c = 0; c < columns.Count; c++)
             {
+                var colWidth = widths[c];
+                var baseStyle = (c < row.Count) ? row[c].Style : Style.Default;
+                var style = (AlternateColors && rowIndex % 2 == 1) 
+                    ? baseStyle with { Background = altBg } 
+                    : baseStyle;
+
+                // Fill background
+                for (int i = 0; i < colWidth; i++)
+                {
+                    buffer.SetCell(x + i, y, new Rune(' '), style);
+                }
+
                 if (c < row.Count)
                 {
-                    buffer.SetText(x, y, row[c].Text, row[c].Style, widths[c]);
+                    buffer.SetText(x, y, row[c].Text, style, colWidth);
                 }
-                x += widths[c];
+                x += colWidth;
                 if (Bordered || c < columns.Count - 1)
                 {
                     buffer.SetCell(x, y, new Rune('│'), divStyle);
@@ -108,6 +123,7 @@ public sealed class Table(
                 }
             }
             y++;
+            rowIndex++;
         }
 
         if (Bordered && y < area.Bottom)
