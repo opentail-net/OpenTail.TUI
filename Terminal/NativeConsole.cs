@@ -15,6 +15,7 @@ internal static partial class NativeConsole
 {
     private const int StdInputHandle = -10;
 
+    private const uint EnableProcessedInput = 0x0001;
     private const uint EnableMouseInput = 0x0010;
     private const uint EnableWindowInput = 0x0008;
     private const uint EnableExtendedFlags = 0x0080;
@@ -67,7 +68,10 @@ internal static partial class NativeConsole
 
             _modeCaptured = true;
 
-            var newMode = (_originalMode & ~EnableQuickEditMode) | EnableExtendedFlags | EnableMouseInput | EnableWindowInput;
+            // Clearing ENABLE_PROCESSED_INPUT is required or the console driver intercepts Ctrl+C
+            // as a signal before it ever reaches ReadConsoleInput — with no CancelKeyPress handler
+            // registered, that terminates the process without ever restoring alt-screen/cursor state.
+            var newMode = (_originalMode & ~EnableQuickEditMode & ~EnableProcessedInput) | EnableExtendedFlags | EnableMouseInput | EnableWindowInput;
             return SetConsoleMode(_inputHandle, newMode);
         }
         catch (DllNotFoundException)

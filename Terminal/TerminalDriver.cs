@@ -20,6 +20,11 @@ public sealed class TerminalDriver
     public void Start(CancellationToken cancellationToken)
     {
         Console.OutputEncoding = Encoding.UTF8;
+        // Without this, Ctrl+C fires the CLR's default SIGINT-style termination and bypasses
+        // Stop() entirely, leaving alt-screen mode and a hidden cursor active after the process
+        // exits. Only affects the managed Console.ReadKey fallback path — the native input loop
+        // (when available) is protected by clearing ENABLE_PROCESSED_INPUT in NativeConsole.
+        try { Console.TreatControlCAsInput = true; } catch (IOException) { }
         EnterAltScreen();
         HideCursor();
         _ = Task.Run(() => RunInputLoopAsync(cancellationToken), cancellationToken);
@@ -30,6 +35,7 @@ public sealed class TerminalDriver
         ShowCursor();
         ExitAltScreen();
         NativeConsole.RestoreMode();
+        try { Console.TreatControlCAsInput = false; } catch (IOException) { }
     }
 
     public (int Width, int Height) CurrentSize()

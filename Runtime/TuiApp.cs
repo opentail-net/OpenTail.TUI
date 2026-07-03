@@ -73,8 +73,12 @@ public sealed class TuiApp
             catch (OperationCanceledException)
             {
             }
-
-            _driver.Stop();
+            finally
+            {
+                // Must run even if the render loop faulted with something other than
+                // OperationCanceledException — otherwise alt-screen/cursor state is never restored.
+                _driver.Stop();
+            }
         }
     }
 
