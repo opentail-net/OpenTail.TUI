@@ -85,15 +85,26 @@ public sealed class Layout
             if (fillTotalWeight > 0)
             {
                 int fillBudget = availableSpace;
+                int fillAllocated = 0;
+                int lastFill = -1;
                 for (int i = 0; i < _constraints.Count; i++)
                 {
                     if (_constraints[i] is Constraint.Fill f)
                     {
                         int share = (int)((fillBudget * (double)f.Weight) / fillTotalWeight);
                         allocations[i] = share;
-                        availableSpace -= share;
+                        fillAllocated += share;
+                        lastFill = i;
                     }
                 }
+
+                // Integer rounding can leave a remainder unallocated (e.g. 10 columns split
+                // three ways at weight 1 gives 3+3+3, dropping a column) — hand it to the last
+                // Fill constraint so the split always sums exactly, mirroring Table.ResolveWidths.
+                if (lastFill >= 0)
+                    allocations[lastFill] += fillBudget - fillAllocated;
+
+                availableSpace -= fillBudget;
             }
             else if (flexibleCount > 0)
             {

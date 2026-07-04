@@ -40,12 +40,12 @@ public class RenderToStringTests
         new Box("hi").Render(new Rect(0, 0, 10, 3), buffer);
 
         var rows = ToRows(buffer);
-        Assert.StartsWith("┌", rows[0]);
-        Assert.EndsWith("┐", rows[0]);
+        Assert.StartsWith("╭", rows[0]);
+        Assert.EndsWith("╮", rows[0]);
         Assert.StartsWith("│", rows[1]);
         Assert.EndsWith("│", rows[1]);
-        Assert.StartsWith("└", rows[2]);
-        Assert.EndsWith("┘", rows[2]);
+        Assert.StartsWith("╰", rows[2]);
+        Assert.EndsWith("╯", rows[2]);
     }
 
     [Fact]
@@ -151,12 +151,12 @@ public class RenderToStringTests
             new TableColumn("Right", ColumnWidth.Star()),
         };
         var buffer = new CellBuffer(21, 1);
-        new Table(columns, Array.Empty<IReadOnlyList<string>>(), Style.Default, Style.Default)
+        new Table(columns, Array.Empty<IReadOnlyList<Span>>(), Style.Default, Style.Default)
             .Render(new Rect(0, 0, 21, 1), buffer);
 
         var row = ToRows(buffer)[0];
         Assert.Equal("Left", row[..4]);
-        Assert.Equal("Right", row.Substring(11, 5));
+        Assert.Equal("Right", row.Substring(10, 5));
     }
 
     [Fact]
@@ -177,7 +177,7 @@ public class RenderToStringTests
             new TableColumn("Status", ColumnWidth.Fixed(6)),
             new TableColumn("Notes", ColumnWidth.Star(1)),
         };
-        var rows = Array.Empty<IReadOnlyList<string>>();
+        var rows = Array.Empty<IReadOnlyList<Span>>();
 
         var narrow = new CellBuffer(30, 1);
         new Table(columns, rows, Style.Default, Style.Default).Render(new Rect(0, 0, 30, 1), narrow);
@@ -187,8 +187,8 @@ public class RenderToStringTests
         new Table(columns, rows, Style.Default, Style.Default).Render(new Rect(0, 0, 60, 1), wide);
         var wideRow = ToRows(wide)[0];
 
-        Assert.Equal(15, narrowRow.IndexOf("Status", StringComparison.Ordinal));
-        Assert.Equal(35, wideRow.IndexOf("Status", StringComparison.Ordinal));
+        Assert.Equal(14, narrowRow.IndexOf("Status", StringComparison.Ordinal));
+        Assert.Equal(34, wideRow.IndexOf("Status", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -1,0 +1,151 @@
+# Widget catalog — find it before you hand-roll it
+
+Organized by **problem**, not alphabetically — the failure mode this file exists to prevent
+is "I need X, let me write it" instead of "I need X, let me check what already handles it."
+If you're about to compute a centered rect by hand, reinvent a scrollbar, or write your own
+`(area.Width - w) / 2`, there's almost certainly something below that already does it —
+correctly, and shared with every other screen.
+
+Everything lives in `OpenTail.TUI.Widgets` unless noted. Every widget implements `IWidget`
+(`void Render(Rect area, CellBuffer buffer)`) and is a **stateless renderer** — construct it
+fresh each frame with whatever data/style it needs, don't retain it as UI state. Where a widget
+needs cross-frame state (cursor position, scroll offset), that state is a separate `readonly
+record struct` (e.g. `TextInputState`, `ViewportState`) that your `IModel` owns and mutates in
+`Update`, then hands to the widget in `View`. This split is what makes `IModel.Update` testable
+without a real terminal.
+
+## Text & typography
+
+| Need | Use |
+|---|---|
+| Plain styled text | `Text(content, style)` |
+| A styled run to compose into a line | `Span(text, style)` + `InlineText.Render(buffer, x, y, maxRight, spans)` |
+| Pulsing/glowing text (color oscillates over time) | `GlowText(text, phase, low, high, speed)` |
+| Text cycling through hue (rainbow) | `RainbowText(text, phase, spread, baseStyle)` |
+| Text that reveals character-by-character on a timer | `TypewriterText(text, visibleTextElements, style)` |
+| Text with a pulsing indent (breathing effect) | `PulseRevealText(text, phase, style, maxIndent, speed)` |
+| Text scrolling horizontally (marquee/ticker) | `Marquee(text, phase, style)` |
+| Markdown with headers/bold/lists | `MarkdownBlock(markdownText, ...)` |
+| Syntax-highlighted code (strings/numbers/keywords) | `CodeBlock(code, ...)` |
+| A one-shot color flash on an event (e.g. "just passed") | `VisualEffects.Flash(baseStyle, flashBg, flashFg, opacity)` — decays to `baseStyle` as the caller drives `opacity` toward 0 |
+| A continuous glow style without a whole widget | `VisualEffects.Glow(low, high, phase, speed)` |
+
+## Layout & structure
+
+| Need | Use |
+|---|---|
+| Split a `Rect` into columns/rows (fixed, percentage, weighted-fill) | `Layout.Horizontal()/.Vertical().Constraints(...).Split(area)` — constraints: `Length`, `Percentage`, `Min`, `Max`, `Fill(weight)` |
+| A bordered box with a title | `Box(title, borderStyle, titleStyle)`; inner content area via `Box.Inner(area)` |
+| A border with more style/alignment control | `Panel(title, BorderType, TitleAlignment, ...)` — `BorderType`: Rounded/Square/Double/Heavy/Ascii |
+| A horizontal rule/divider, optionally labeled | `Rule(label, style)` |
+| A breadcrumb trail (`Home > Settings > Profile`) | `Breadcrumbs(path, ...)` |
+| Tab headers with an active tab | `Tabs(titles, activeIndex, ...)` |
+| An expand/collapse section with nested content | `Collapsible(title, expanded, content, ...)` — content is any `IWidget` |
+
+## Lists, tables & trees
+
+| Need | Use |
+|---|---|
+| A scrollable single-column list with a selected row | `ListView(items, selectedIndex, itemStyle, selectedStyle)`; hit-test a click with `ListView.HitTest(area, itemCount, selectedIndex, clickY)` (auto-centers the window on the selection) |
+| **Click a row to select it, click the selected row again to activate** | `RowClick.Index(clickY, listTopY, scrollOffset, visibleCount, rowHeight)` + `RowClick.IsActivate(clickedIndex, selectedIndex)` — centralizes the index math only; you still own whatever windowing/scroll policy you're using (linear scroll, cursor-centered, pagination, none) |
+| A multi-column table (fixed/star-weighted widths, optional borders/zebra striping) | `Table(columns, rows, headerStyle, ...)` — `TableColumn(header, ColumnWidth.Fixed(n)/.Star(weight))` |
+| A checkbox list | `CheckboxList(items, selectedIndex, ...)` — `CheckboxItem(label, isChecked)` |
+| An expandable tree | `Tree(root, style)` — `TreeNode(label) { Children, Expanded }` |
+| A file/directory picker | `FilePicker(entries, selectedIndex, itemStyle, selectedStyle, directoryStyle)` — `FileEntry(name, isDirectory, depth)`; caller owns directory listing/expand state, mirroring `Tree` |
+| A command palette / fuzzy-pickable menu with groups and badges | `CommandMenu(items, selectedIndex, theme, marker)` — `CommandMenuItem(group, label, shortcut, badge, active, detail)` |
+
+## Scrolling & live content
+
+| Need | Use |
+|---|---|
+| A plain scrollable block of lines | `Viewport(lines, ViewportState, style)` — `ViewportState.HandleKey(key, contentHeight, visibleHeight)` already handles Up/Down/PageUp/PageDown/Home/End; don't hand-roll offset arithmetic |
+| A scrollable log with per-line keyword highlighting + scrollbar | `LogViewport(lines, ViewportState, style, highlights)` — `LogHighlightRule(text, style)` |
+| **A live, growing log that auto-follows the tail** (streaming output, run logs) | `LiveLogState` (bottom-anchored: `LinesBack` counts back from the tail, so "following" is just `LinesBack == 0` — no recomputation as lines keep arriving) + `LiveLog(visibleLines, formatter, pinnedBottomLine?)`. Use `LiveLogState.HandleKey(...)` for scroll keys and `.VisibleWindow(lines, height)` to get what to pass to `LiveLog` |
+| A standalone scrollbar to pair with your own scrolling content | `Scrollbar(totalItems, viewportSize, currentScroll, style, thumbStyle)` |
+
+## Input
+
+| Need | Use |
+|---|---|
+| A single-line text field (cursor, selection-free editing) | `TextInputState` (pure key-handling: arrows/Home/End/Backspace/Delete, Unicode grapheme-aware) + `TextInput(state, style, cursorStyle)`; hit-test clicks with `TextInput.HitTest(area, state, clickX)` |
+| A multi-line text field | `TextAreaState` (adds Up/Down/Enter to `TextInputState`'s key handling, lines delimited by `'\n'`) + `TextArea(state, style, cursorStyle)` |
+
+## Progress, status & charts
+
+| Need | Use |
+|---|---|
+| A progress bar with a label beside/over it | `ProgressBar(fraction, filledStyle, emptyStyle).WithLabel(text, ProgressLabelMode)` — don't build one out of `new string('=', n)` |
+| A percentage bar with the label centered *inside* the fill, inverted | `Gauge(fraction, filledStyle, emptyStyle, label?)` — the ratatui look, distinct from `ProgressBar` |
+| A countdown line ("Starting in 5s (Esc cancel \| any key go now)") | `CountdownLine(remainingSeconds, action, style, cancelHint, proceedHint)` — plain via `.Render`, pulsing via `.RenderGlowing(area, buffer, phase, low, high)` |
+| A spinner | `Spinner(frame, style)` — drive `frame` from your own phase/tick counter |
+| A list of background tasks with per-item state + inline progress | `TaskList(items, spinnerFrame, theme, progressWidth)` — `TaskListItem(name, progress?, TaskListItemState, detail?)`; states: Pending/Running/Succeeded/Warning/Failed |
+| A bottom/top status bar with left- and right-aligned segments | `StatusBar(left, right, backgroundStyle)` |
+| A bar chart | `BarChart(data, ...)` — `BarData(label, value)` |
+| A compact inline trend chart | `Sparkline(data, style, min?, max?)` |
+| A month calendar grid | `Calendar(date, ...)` |
+| A traffic-light color for a pass/fail ratio (all/some/none passed) | `Theme.ForRatio(passed, total)` on your `Theme` instance — don't write another `passed == total ? Success : ...` ternary chain |
+
+## Toggles & sliders
+
+| Need | Use |
+|---|---|
+| An on/off switch | `ToggleSwitch(isOn, offStyle, onStyle?)` |
+| A draggable value slider | `Slider(value, min, max, trackStyle, thumbStyle?)`; hit-test with `Slider.HitTest(area, min, max, clickX)` |
+
+## Modals & popups
+
+| Need | Use |
+|---|---|
+| **Center a popup in its container and clear its background** | `ModalHelper.FillCentered(container, width, height, fillStyle, buffer)` — returns the resulting `Rect` to draw content into. Don't hand-write `mx = (area.Width - mw) / 2` — every occurrence of that formula in this codebase turned out to disagree with a sibling copy eventually |
+| Just the centered rect, no fill (e.g. you're drawing a `Box` border instead) | `ModalHelper.CenterRect(container, width, height)` — clamps so it never overflows the container, unlike hand-rolled centering |
+| A drop-shadow effect under a popup | `ModalHelper.RenderShadow(popupRect, buffer)` |
+| **If a modal needs mouse hit-testing, compute its size/rect with a method your `Update` and `View` both call** — not two independently-typed copies of the same `mw`/`mh` formula. They will drift. |
+
+## Errors
+
+| Need | Use |
+|---|---|
+| Pretty-print an exception (Spectre-style: bold header, dimmed frames, colored `in file:line`) | `ExceptionView(exception, ...)` |
+
+## Shortcuts & mouse
+
+| Need | Use |
+|---|---|
+| **A clickable `[Key] Action` shortcut bar** (bottom of screen) | `ClickableShortcutBar(theme, BarPlacement?)` — `.Render(buffer, shortcuts)` in `View`, `.OnMouse(mouse)` in `Update` returns a synthesized `KeyMsg?` to dispatch. Handles rect placement, hit-testing, and the `ConsoleKey → char` remap in one place; don't reconstruct any piece of this by hand |
+| Just the bar's rendering/hit-test primitives (no click-to-KeyMsg wiring) | `ShortcutBar(shortcuts, theme)` + static `ShortcutBar.HitTest(area, shortcuts, x, y)` |
+| The shortcut data type | `Shortcut(key, label, action, char?)` |
+
+## Pixel/image rendering
+
+| Need | Use |
+|---|---|
+| Freehand pixel drawing (braille-cell dot matrix, 2×4 pixels/cell) | `CanvasWidget(pixelWidth, pixelHeight, style)` + `.SetPixel(x, y)` |
+| Render an actual bitmap (half-block technique, 1×2 pixels/cell, full color) | `ImageWidget(Color[,] pixels)` |
+
+## Core primitives (`OpenTail.TUI.Core`)
+
+| Need | Use |
+|---|---|
+| Measure/truncate text by **display width**, not `.Length` | `TextWidth.MeasureText(text)`, `TextWidth.Truncate(text, maxWidth, ellipsis="…")` — `.Length`-based truncation silently misrenders on any CJK/emoji content |
+| A semantic color palette consistent across a screen | `Theme` (`Text`, `Muted`, `Primary`, `Accent`, `Success`, `Warning`, `Error`, ...) — `Theme.Dark` is the default |
+| Blend/interpolate colors, sine-pulse a value | `VisualEffects.Lerp(from, to, amount)`, `VisualEffects.SinePulse(phase, speed)`, `VisualEffects.HsvToRgb(h, s, v)` |
+
+## Runtime (`OpenTail.TUI.Runtime`)
+
+| Need | Use |
+|---|---|
+| **A background `Cmd` task needs to publish live progress for `View` to read** | `Published<T>` — lock-free (`Interlocked.Exchange` + `Volatile.Read`), no shared mutable collection is ever touched by both sides at once. Reach for this the moment a background task would otherwise need a hand-rolled `lock` around a `Dictionary`/`List` that `View` also reads — that combination is a live crash (`InvalidOperationException: Collection was modified`) waiting to happen, not just a style nit |
+| Run several commands concurrently / in sequence | `Cmds.Batch(cmd1, cmd2, ...)` / `Cmds.Sequence(...)` |
+| Fire a message after a delay, or repeatedly | `Cmds.Tick(delay, t => msg)` |
+| Quit the app | `Cmds.Quit()` |
+
+---
+
+### When you still don't find it here
+
+If you're about to write layout math, scroll-offset math, or centering math that isn't covered
+above, that's a real signal — either something nearby already solves it and this file is
+incomplete (fix the file), or it's genuinely new and worth adding as a primitive here rather
+than as one-off logic in a screen. Widgets in this catalog got there because the same problem
+was independently hand-solved 2–9 times across screens before someone noticed; you don't have
+to wait for that to happen a third time.
