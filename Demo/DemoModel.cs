@@ -35,14 +35,27 @@ internal sealed class DemoModel(
         new("warm test runner", 0.38, TaskListItemState.Warning, "retrying"),
     ];
 
-    private static readonly IReadOnlyList<IReadOnlyList<string>> RosterRows =
+    private static readonly (string Model, string Provider, string Status)[] RosterData =
     [
-        ["llama3.1:8b-instruct", "Ollama", "Ready"],
-        ["qwen2.5-coder:14b", "Ollama", "Ready"],
-        ["mistral-nemo:12b", "LM Studio", "Loading"],
-        ["deepseek-coder-v2:16b", "Ollama", "Ready"],
-        ["phi-4:14b", "LM Studio", "Idle"],
+        ("llama3.1:8b-instruct", "Ollama", "Ready"),
+        ("qwen2.5-coder:14b", "Ollama", "Ready"),
+        ("mistral-nemo:12b", "LM Studio", "Loading"),
+        ("deepseek-coder-v2:16b", "Ollama", "Ready"),
+        ("phi-4:14b", "LM Studio", "Idle"),
     ];
+
+    private static IReadOnlyList<IReadOnlyList<Span>> RosterRows =>
+        RosterData.Select(r => (IReadOnlyList<Span>)
+        [
+            new Span(r.Model, AppTheme.Text),
+            new Span(r.Provider, AppTheme.Muted),
+            new Span(r.Status, r.Status switch
+            {
+                "Ready" => AppTheme.Success,
+                "Loading" => AppTheme.Warning,
+                _ => AppTheme.Muted,
+            }),
+        ]).ToList();
 
     public static DemoModel Initial() => new(
         MenuItems.Select(item => item.Label).ToArray(),
@@ -126,7 +139,7 @@ internal sealed class DemoModel(
         new TaskList(Tasks, spinnerFrame, AppTheme).Render(Box.Inner(taskArea), buffer);
 
         new Box("Roster", AppTheme.PanelBorder).Render(rosterArea, buffer);
-        new Table(RosterColumns, RosterRows, AppTheme.Primary.WithBold(), AppTheme.Text, AppTheme.Muted)
+        new Table(RosterColumns, RosterRows, AppTheme.Primary.WithBold(), AppTheme.Text)
             .Render(Box.Inner(rosterArea), buffer);
 
         new Box("Input", AppTheme.PanelBorder).Render(layout.InputBoxArea, buffer);

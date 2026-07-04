@@ -1,0 +1,24 @@
+# Build output
+bin/
+obj/
+artifacts/
+
+# IDE / editor
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# OS cruft
+.DS_Store
+Thumbs.db
+
+# Test results
+*.trx
+TestResults/
+
+# NuGet
+*.nupkg
+*.snupkg
+.nuget/

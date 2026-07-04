@@ -9,6 +9,43 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
+  <!-- Package metadata is set directly here (rather than relying on the monorepo's shared
+       Directory.Build.props) so this project packs and versions correctly on its own once it's
+       extracted into its own repository. -->
+  <PropertyGroup>
+    <PackageId>OpenTail.TUI</PackageId>
+    <Authors>OpenTail</Authors>
+    <Company>OpenTail</Company>
+    <Description>A modern, reactive, Elm-architecture terminal UI framework for .NET — strict unidirectional data flow, a double-buffered diffing renderer for zero-flicker animation, and a large catalog of ready-made widgets.</Description>
+    <PackageTags>terminal;tui;console;ansi;elm-architecture;widgets;dotnet</PackageTags>
+    <PackageProjectUrl>https://github.com/opentail-net/OpenTail.TUI</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/opentail-net/OpenTail.TUI</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+  </PropertyGroup>
+
+  <!-- Versioning via MinVer — reads git tags (e.g. v1.2.3) once this repo has any. Untagged
+       builds produce 1.0.0-alpha.0.<height> so CI/local packages are always distinguishable
+       from a real release tag. Run `git tag v1.0.0` before the first real publish. -->
+  <PropertyGroup>
+    <MinVerMinimumMajorMinor>1.0</MinVerMinimumMajorMinor>
+    <MinVerDefaultPreReleaseIdentifiers>alpha.0</MinVerDefaultPreReleaseIdentifiers>
+    <MinVerTagPrefix>v</MinVerTagPrefix>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MinVer" Version="7.0.0" PrivateAssets="All" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="LICENSE" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
   <ItemGroup>
     <Compile Remove="OpenTail.TUI.Tests\**\*.cs" />
     <Compile Remove="Demo\**\*.cs" />

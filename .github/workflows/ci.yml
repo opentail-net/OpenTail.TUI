@@ -1,0 +1,56 @@
+name: CI
+
+# Path filters assume this workflow lives at the root of its own repository (as it will once
+# OpenTail.TUI is extracted from the OpenTail monorepo). Drop the `paths:` filters if this ever
+# needs to run from a subfolder of a larger repo again.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-test:
+    name: Build & test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore OpenTail.TUI.slnx
+
+      - name: Build
+        run: dotnet build OpenTail.TUI.slnx -c Release --no-restore
+
+      - name: Test
+        run: dotnet test OpenTail.TUI.slnx -c Release --no-build --logger "trx;LogFileName=test-results-${{ matrix.os }}.trx"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.os }}
+          path: '**/test-results-${{ matrix.os }}.trx'
+          if-no-files-found: warn
+
+      - name: Pack
+        if: matrix.os == 'ubuntu-latest'
+        run: dotnet pack OpenTail.TUI.csproj -c Release --no-build -o artifacts
+
+      - name: Upload package
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nuget-package
+          path: artifacts/*.nupkg

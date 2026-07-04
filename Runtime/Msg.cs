@@ -10,6 +10,8 @@ public enum MouseButton
 {
     Left,
     Right,
+    ScrollUp,
+    ScrollDown
 }
 
 /// <summary>Carries the terminal size at the moment of the click so <see cref="IModel.Update"/>

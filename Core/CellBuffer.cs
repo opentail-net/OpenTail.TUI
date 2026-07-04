@@ -39,10 +39,49 @@ public sealed class CellBuffer
         this[x, y] = new Cell(rune, style);
     }
 
-    public void SetText(int x, int y, string text, Style style, int maxWidth)
+    public void SetText(int x, int y, string text, Style style, int maxWidth, TextOverflow overflow = TextOverflow.Clip)
     {
-        if (y < 0 || y >= Height || maxWidth <= 0)
+        if (y < 0 || y >= Height || maxWidth <= 0 || string.IsNullOrEmpty(text))
             return;
+
+        int textWidth = TextWidth.MeasureText(text);
+        if (overflow == TextOverflow.Ellipsis && textWidth > maxWidth)
+        {
+            if (maxWidth <= 3)
+            {
+                for (int i = 0; i < maxWidth; i++)
+                {
+                    if (x + i >= 0 && x + i < Width)
+                        SetCell(x + i, y, new Rune('.'), style);
+                }
+                return;
+            }
+
+            int targetWidth = maxWidth - 3;
+            var c = x;
+            var cons = 0;
+
+            foreach (var rune in text.EnumerateRunes())
+            {
+                var w = TextWidth.RuneWidth(rune);
+                if (w == 0) continue;
+                if (cons + w > targetWidth) break;
+                if (c < 0 || c + w > Width) break;
+
+                SetCell(c, y, rune, style);
+                if (w == 2) SetCell(c + 1, y, TextWidth.WideContinuation, style);
+
+                c += w;
+                cons += w;
+            }
+
+            for (int i = 0; i < 3; i++)
+            {
+                if (c + i >= 0 && c + i < Width)
+                    SetCell(c + i, y, new Rune('.'), style);
+            }
+            return;
+        }
 
         var column = x;
         var consumed = 0;

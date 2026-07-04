@@ -24,6 +24,8 @@ internal static partial class NativeConsole
     private const ushort KeyEventType = 1;
     private const ushort MouseEventType = 2;
 
+    private const uint MouseWheeled = 0x0004;
+
     private const uint FromLeft1stButtonPressed = 0x0001;
     private const uint RightmostButtonPressed = 0x0002;
 
@@ -112,18 +114,35 @@ internal static partial class NativeConsole
             return ReadResult.Actionable;
         }
 
-        if (record.EventType == MouseEventType && record.EventFlags == 0)
+        if (record.EventType == MouseEventType)
         {
-            if ((record.ButtonState & FromLeft1stButtonPressed) != 0)
+            if (record.EventFlags == MouseWheeled)
             {
-                evt = ConsoleInputEvent.FromMouse(record.MouseX, record.MouseY, Runtime.MouseButton.Left);
-                return ReadResult.Actionable;
+                int delta = (short)(record.ButtonState >> 16);
+                if (delta > 0)
+                {
+                    evt = ConsoleInputEvent.FromMouse(record.MouseX, record.MouseY, Runtime.MouseButton.ScrollUp);
+                    return ReadResult.Actionable;
+                }
+                if (delta < 0)
+                {
+                    evt = ConsoleInputEvent.FromMouse(record.MouseX, record.MouseY, Runtime.MouseButton.ScrollDown);
+                    return ReadResult.Actionable;
+                }
             }
-
-            if ((record.ButtonState & RightmostButtonPressed) != 0)
+            else if (record.EventFlags == 0)
             {
-                evt = ConsoleInputEvent.FromMouse(record.MouseX, record.MouseY, Runtime.MouseButton.Right);
-                return ReadResult.Actionable;
+                if ((record.ButtonState & FromLeft1stButtonPressed) != 0)
+                {
+                    evt = ConsoleInputEvent.FromMouse(record.MouseX, record.MouseY, Runtime.MouseButton.Left);
+                    return ReadResult.Actionable;
+                }
+
+                if ((record.ButtonState & RightmostButtonPressed) != 0)
+                {
+                    evt = ConsoleInputEvent.FromMouse(record.MouseX, record.MouseY, Runtime.MouseButton.Right);
+                    return ReadResult.Actionable;
+                }
             }
         }
 
