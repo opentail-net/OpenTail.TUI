@@ -19,6 +19,22 @@ public static class ModalHelper
         return new Rect(x, y, actualWidth, actualHeight);
     }
     
+    /// <summary>Centers a <paramref name="width"/>×<paramref name="height"/> modal within
+    /// <paramref name="container"/> (via <see cref="CenterRect"/>, so it's automatically clamped
+    /// to never overflow) and fills it with <paramref name="fillStyle"/> — the "blank canvas"
+    /// step every hand-rolled modal was independently centering and clearing before drawing its
+    /// own title/content into it. Returns the resulting <see cref="Rect"/> so the caller lays out
+    /// content inside exactly as it did against its own local <c>mx</c>/<c>my</c> before.</summary>
+    public static Rect FillCentered(Rect container, int width, int height, Style fillStyle, CellBuffer buffer)
+    {
+        var area = CenterRect(container, width, height);
+        var blank = new string(' ', area.Width);
+        for (var row = 0; row < area.Height; row++)
+            buffer.SetText(area.X, area.Y + row, blank, fillStyle, area.Width);
+
+        return area;
+    }
+
     public static void RenderShadow(Rect popupRect, CellBuffer buffer)
     {
         var shadowStyle = Style.Default.WithBackground(Color.Black).WithDim();
