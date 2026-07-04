@@ -17,6 +17,25 @@ public static class VisualEffects
     public static Style Glow(Color low, Color high, double phase, double speed = 1.0) =>
         Style.Default.WithForeground(Lerp(low, high, SinePulse(phase, speed)));
 
+    /// <summary>Blends <paramref name="baseStyle"/> toward <paramref name="flashBackground"/>/
+    /// <paramref name="flashForeground"/> by <paramref name="opacity"/> — the "briefly highlight
+    /// this cell/line because something just happened" effect, decaying back to
+    /// <paramref name="baseStyle"/> as the caller drives <paramref name="opacity"/> toward zero
+    /// over subsequent frames. An <paramref name="opacity"/> of zero or less returns
+    /// <paramref name="baseStyle"/> untouched, so a caller that never flashes never pays for a
+    /// synthesized background/foreground replacing an intentionally-unset (terminal-default) one.</summary>
+    public static Style Flash(Style baseStyle, Color flashBackground, Color flashForeground, double opacity)
+    {
+        if (opacity <= 0)
+            return baseStyle;
+
+        var baseBg = baseStyle.Background ?? new Color(0, 0, 0);
+        var baseFg = baseStyle.Foreground ?? new Color(200, 200, 200);
+        return baseStyle
+            .WithBackground(Lerp(baseBg, flashBackground, opacity))
+            .WithForeground(Lerp(baseFg, flashForeground, opacity));
+    }
+
     public static Color HsvToRgb(double h, double s, double v)
     {
         h = h % 360;

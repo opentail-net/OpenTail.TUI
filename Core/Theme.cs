@@ -29,4 +29,15 @@ public sealed record Theme(
         ProgressTrack: Style.Default.WithForeground(new Color(51, 65, 85)),
         ProgressFill: Style.Default.WithForeground(new Color(45, 212, 191)),
         Highlight: Style.Default.WithForeground(new Color(15, 23, 42)).WithBackground(new Color(125, 211, 252)).WithBold());
+
+    /// <summary>Traffic-light coloring for a pass/fail ratio: all passed is <see cref="Success"/>,
+    /// none passed is <see cref="Error"/>, anything in between is <see cref="Warning"/>, and no
+    /// data yet (<paramref name="total"/> is zero) is <see cref="Muted"/>. Centralizes a judgment
+    /// call several screens were each making slightly differently — some collapsed "0 passed" into
+    /// the same color as "partial" instead of giving it its own alarm color.</summary>
+    public Style ForRatio(int passed, int total) =>
+        total <= 0 ? Muted
+        : passed >= total ? Success
+        : passed > 0 ? Warning
+        : Error;
 }

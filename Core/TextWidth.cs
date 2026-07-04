@@ -32,6 +32,40 @@ public static class TextWidth
         return width;
     }
 
+    /// <summary>Truncates to at most <paramref name="maxWidth"/> display columns, appending
+    /// <paramref name="ellipsis"/> if anything was cut. Measures by display width rather than
+    /// <c>string.Length</c>, so a name containing CJK or emoji truncates to the same visual
+    /// width as plain ASCII — the naive <c>.Length</c>-based truncation hand-rolled independently
+    /// by several call sites does not.</summary>
+    public static string Truncate(string text, int maxWidth, string ellipsis = "…")
+    {
+        text ??= string.Empty;
+        if (maxWidth <= 0)
+            return string.Empty;
+
+        if (MeasureText(text) <= maxWidth)
+            return text;
+
+        var ellipsisWidth = MeasureText(ellipsis);
+        if (ellipsisWidth >= maxWidth)
+            ellipsis = string.Empty;
+
+        var budget = maxWidth - MeasureText(ellipsis);
+        var sb = new StringBuilder();
+        var width = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            var w = RuneWidth(rune);
+            if (width + w > budget)
+                break;
+
+            sb.Append(rune);
+            width += w;
+        }
+
+        return sb.ToString() + ellipsis;
+    }
+
     private static bool IsWide(int codepoint) =>
         (codepoint >= 0x1100 && codepoint <= 0x115F) ||
         codepoint == 0x2329 || codepoint == 0x232A ||

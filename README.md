@@ -10,12 +10,13 @@ Building Terminal User Interfaces (TUIs) in C# has historically involved fightin
 
 - ♻️ **Elm Architecture**: Strict unidirectional flow. You define your `Init`, your `Update` (which handles messages and returns a new state), and your `View` (which renders the state).
 - 🎞️ **Zero-Flicker Animations**: A highly optimized `CellBuffer` diffs your UI against the terminal's current state and only writes the changes. It supports smooth 30fps periodic rendering so you can easily implement live timers, spinners, and glowing text.
-- 📦 **Component-Driven Widgets**: Includes a robust suite of layout tools and widgets out of the box:
-  - `Box` (with beautiful rounded `╭╮╰╯` corners)
-  - `Table` (with flexible Star/Fixed widths and native dividers)
-  - `Rule` (horizontal banners)
-  - `GlowText`, `PulseRevealText`, and `Spinner` (for stunning micro-animations)
-  - `CountdownLine` (for live progress trackers)
+- 📦 **Component-Driven Widgets**: Includes a massive suite of 20+ layout tools and widgets out of the box:
+  - **Layout**: `Box`, `Panel`, `Tabs`, `ModalHelper`
+  - **Data Visualization**: `Table`, `Tree`, `Sparkline`, `BarChart`
+  - **Formatting & Text**: `MarkdownBlock`, `CodeBlock`, `Calendar`, `Rule`
+  - **Inputs & Navigation**: `CheckboxList`, `ToggleSwitch`, `Slider`, `Scrollbar`, `Breadcrumbs`
+  - **Animations & Effects**: `Marquee`, `RainbowText`, `GlowText`, `PulseRevealText`, `Spinner`, `CountdownLine`
+  - **Terminal Graphics**: `CanvasWidget` (Braille rendering), `ImageWidget` (TrueColor half-block rendering)
 - 🎨 **Rich Styling**: First-class support for `Color` structures and `Style` components, gracefully degrading to standard console colors if modern virtual terminal sequences are unsupported.
 - 🧵 **Thread Safe**: Background processes return `IMsg` objects that are pumped into the main UI loop, meaning your view code never races against your background workers.
 

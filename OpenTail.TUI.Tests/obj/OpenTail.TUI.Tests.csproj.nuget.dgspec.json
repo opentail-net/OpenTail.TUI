@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "C:\\git\\opentail\\extensions\\OpenTail.TUI\\OpenTail.TUI.Tests\\OpenTail.TUI.Tests.csproj": {}
+    "C:\\Git\\OpenTail\\extensions\\OpenTail.TUI\\OpenTail.TUI.Tests\\OpenTail.TUI.Tests.csproj": {}
   },
   "projects": {
-    "C:\\git\\opentail\\extensions\\OpenTail.TUI\\OpenTail.TUI.csproj": {
+    "C:\\Git\\OpenTail\\extensions\\OpenTail.TUI\\OpenTail.TUI.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\git\\opentail\\extensions\\OpenTail.TUI\\OpenTail.TUI.csproj",
+        "projectUniqueName": "C:\\Git\\OpenTail\\extensions\\OpenTail.TUI\\OpenTail.TUI.csproj",
         "projectName": "OpenTail.TUI",
-        "projectPath": "C:\\git\\opentail\\extensions\\OpenTail.TUI\\OpenTail.TUI.csproj",
+        "projectPath": "C:\\Git\\OpenTail\\extensions\\OpenTail.TUI\\OpenTail.TUI.csproj",
         "packagesPath": "C:\\Users\\Dmitri\\.nuget\\packages\\",
-        "outputPath": "C:\\git\\opentail\\extensions\\OpenTail.TUI\\obj\\",
+        "outputPath": "C:\\Git\\OpenTail\\extensions\\OpenTail.TUI\\obj\\",
         "projectStyle": "PackageReference",
         "centralPackageVersionsManagementEnabled": true,
         "fallbackFolders": [
@@ -436,14 +436,14 @@
         }
       }
     },
-    "C:\\git\\opentail\\extensions\\OpenTail.TUI\\OpenTail.TUI.Tests\\OpenTail.TUI.Tests.csproj": {
+    "C:\\Git\\OpenTail\\extensions\\OpenTail.TUI\\OpenTail.TUI.Tests\\OpenTail.TUI.Tests.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\git\\opentail\\extensions\\OpenTail.TUI\\OpenTail.TUI.Tests\\OpenTail.TUI.Tests.csproj",
+        "projectUniqueName": "C:\\Git\\OpenTail\\extensions\\OpenTail.TUI\\OpenTail.TUI.Tests\\OpenTail.TUI.Tests.csproj",
         "projectName": "OpenTail.TUI.Tests",
-        "projectPath": "C:\\git\\opentail\\extensions\\OpenTail.TUI\\OpenTail.TUI.Tests\\OpenTail.TUI.Tests.csproj",
+        "projectPath": "C:\\Git\\OpenTail\\extensions\\OpenTail.TUI\\OpenTail.TUI.Tests\\OpenTail.TUI.Tests.csproj",
         "packagesPath": "C:\\Users\\Dmitri\\.nuget\\packages\\",
-        "outputPath": "C:\\git\\opentail\\extensions\\OpenTail.TUI\\OpenTail.TUI.Tests\\obj\\",
+        "outputPath": "C:\\Git\\OpenTail\\extensions\\OpenTail.TUI\\OpenTail.TUI.Tests\\obj\\",
         "projectStyle": "PackageReference",
         "centralPackageVersionsManagementEnabled": true,
         "fallbackFolders": [
@@ -467,8 +467,8 @@
             "framework": "net10.0",
             "targetAlias": "net10.0",
             "projectReferences": {
-              "C:\\git\\opentail\\extensions\\OpenTail.TUI\\OpenTail.TUI.csproj": {
-                "projectPath": "C:\\git\\opentail\\extensions\\OpenTail.TUI\\OpenTail.TUI.csproj"
+              "C:\\Git\\OpenTail\\extensions\\OpenTail.TUI\\OpenTail.TUI.csproj": {
+                "projectPath": "C:\\Git\\OpenTail\\extensions\\OpenTail.TUI\\OpenTail.TUI.csproj"
               }
             }
           }
