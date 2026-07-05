@@ -44,44 +44,12 @@ public sealed class CellBuffer
         if (y < 0 || y >= Height || maxWidth <= 0 || string.IsNullOrEmpty(text))
             return;
 
-        int textWidth = TextWidth.MeasureText(text);
-        if (overflow == TextOverflow.Ellipsis && textWidth > maxWidth)
-        {
-            if (maxWidth <= 3)
-            {
-                for (int i = 0; i < maxWidth; i++)
-                {
-                    if (x + i >= 0 && x + i < Width)
-                        SetCell(x + i, y, new Rune('.'), style);
-                }
-                return;
-            }
-
-            int targetWidth = maxWidth - 3;
-            var c = x;
-            var cons = 0;
-
-            foreach (var rune in text.EnumerateRunes())
-            {
-                var w = TextWidth.RuneWidth(rune);
-                if (w == 0) continue;
-                if (cons + w > targetWidth) break;
-                if (c < 0 || c + w > Width) break;
-
-                SetCell(c, y, rune, style);
-                if (w == 2) SetCell(c + 1, y, TextWidth.WideContinuation, style);
-
-                c += w;
-                cons += w;
-            }
-
-            for (int i = 0; i < 3; i++)
-            {
-                if (c + i >= 0 && c + i < Width)
-                    SetCell(c + i, y, new Rune('.'), style);
-            }
-            return;
-        }
+        // Pre-truncate through the one canonical truncation algorithm (display-width aware,
+        // reserves space for "…" only when it actually fits) rather than re-deriving the same
+        // logic here — the render loop below then just draws whatever came back, exactly as it
+        // always did for the Clip case.
+        if (overflow == TextOverflow.Ellipsis)
+            text = TextWidth.Truncate(text, maxWidth);
 
         var column = x;
         var consumed = 0;

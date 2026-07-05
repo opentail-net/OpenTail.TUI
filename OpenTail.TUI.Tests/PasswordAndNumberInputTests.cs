@@ -18,8 +18,8 @@ public class PasswordAndNumberInputTests
     public void PasswordInput_RendersAsterisks()
     {
         var buffer = new CellBuffer(10, 1);
-        var state = new TextInputState("secret");
-        new PasswordInput(state, true, Style.Default).Render(new Rect(0, 0, 10, 1), buffer);
+        var state = new TextInputState("secret", 6);
+        new PasswordInput(state, Style.Default, Style.Default).Render(new Rect(0, 0, 10, 1), buffer);
 
         Assert.Equal("******", RowText(buffer, 0));
     }
@@ -28,8 +28,8 @@ public class PasswordAndNumberInputTests
     public void NumberInput_RendersNumbers()
     {
         var buffer = new CellBuffer(10, 1);
-        var state = new TextInputState("123");
-        new NumberInput(state, true, Style.Default).Render(new Rect(0, 0, 10, 1), buffer);
+        var state = new NumberInputState(123);
+        new NumberInput(state, Style.Default, Style.Default).Render(new Rect(0, 0, 10, 1), buffer);
 
         Assert.Equal("123", RowText(buffer, 0));
     }

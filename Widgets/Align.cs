@@ -5,6 +5,10 @@ using OpenTail.TUI.Core;
 
 public static class Align
 {
+    /// <summary>Positions a <paramref name="width"/>×<paramref name="height"/> rect within
+    /// <paramref name="container"/> per <paramref name="alignment"/>, clamped so it never overflows.
+    /// If all you need is plain centering, <see cref="ModalHelper.CenterRect"/> does the same math
+    /// for that one case — reach for this instead when you need one of the other eight anchors.</summary>
     public static Rect Position(Rect container, int width, int height, Alignment alignment)
     {
         int w = Math.Min(container.Width, width);

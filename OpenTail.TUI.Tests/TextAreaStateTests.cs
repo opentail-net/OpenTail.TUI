@@ -161,4 +161,20 @@ public class TextAreaStateTests
 
         Assert.Contains("line15", rendered, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Render_NegativeAreaY_DoesNotThrow()
+    {
+        // Regression test: the cursor-highlight branch reads the buffer through the raw indexer
+        // (no bounds checking, unlike SetCell), so a negative area.Y — which a multi-line area can
+        // easily produce via cursorRow = area.Y + (cursorLine - start) — must be rejected explicitly
+        // rather than relying on `cursorRow < buffer.Height` alone (a negative row also satisfies that).
+        var buffer = new CellBuffer(10, 5);
+        var state = new TextAreaState("hello", 5);
+
+        var exception = Record.Exception(() =>
+            new TextArea(state, Style.Default, Style.Default).Render(new Rect(0, -1, 10, 1), buffer));
+
+        Assert.Null(exception);
+    }
 }

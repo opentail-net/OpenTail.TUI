@@ -99,7 +99,7 @@ public sealed class Viewport(
             RenderScrollbar(area, buffer, offset, maxOffset, scrollbarStyle ?? style, contentHeight);
 
         if (hasHorizontalScrollbar)
-            RenderHorizontalScrollbar(area, buffer, horizOffset, maxHorizOffset, scrollbarStyle ?? style, contentWidth);
+            RenderHorizontalScrollbar(area, buffer, horizOffset, maxHorizOffset, scrollbarStyle ?? style, contentWidth, maxContentWidth);
     }
 
     private void RenderScrollbar(Rect area, CellBuffer buffer, int offset, int maxOffset, Style barStyle, int trackHeight)
@@ -116,10 +116,9 @@ public sealed class Viewport(
         }
     }
 
-    private void RenderHorizontalScrollbar(Rect area, CellBuffer buffer, int offset, int maxOffset, Style barStyle, int trackWidth)
+    private void RenderHorizontalScrollbar(Rect area, CellBuffer buffer, int offset, int maxOffset, Style barStyle, int trackWidth, int maxContentWidth)
     {
         var trackY = area.Bottom - 1;
-        var maxContentWidth = lines.Max(l => TextWidth.MeasureText(l));
 
         var thumbWidth = Math.Max(1, (trackWidth * trackWidth) / Math.Max(1, maxContentWidth));
         var thumbStart = maxOffset == 0 ? 0 : ((trackWidth - thumbWidth) * offset) / maxOffset;

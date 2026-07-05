@@ -133,7 +133,7 @@ public sealed class TextArea(TextAreaState state, Style style, Style cursorStyle
         var lineStart = TextAreaState.LineStart(state.Value, cursor);
         var cursorColumn = area.X + TextWidth.MeasureText(state.Value[lineStart..cursor]);
         var cursorRow = area.Y + (cursorLine - start);
-        if (cursorColumn < area.X || cursorColumn >= area.Right || cursorColumn >= buffer.Width || cursorRow >= buffer.Height)
+        if (cursorColumn < area.X || cursorColumn >= area.Right || cursorColumn >= buffer.Width || cursorRow < 0 || cursorRow >= buffer.Height)
             return;
 
         var underCursor = buffer[cursorColumn, cursorRow];

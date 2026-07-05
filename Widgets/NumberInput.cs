@@ -13,18 +13,20 @@ public readonly record struct NumberInputState(int Value, int Min = int.MinValue
         
         if (key.Key == ConsoleKey.Backspace) 
         {
-            var str = Value.ToString();
-            if (str.Length <= 1 || (str.Length == 2 && str[0] == '-')) return this with { Value = 0 };
-            return this with { Value = int.Parse(str.Substring(0, str.Length - 1)) };
+            return this with { Value = Value / 10 };
         }
         
         if (char.IsDigit(key.Char))
         {
-            string str = Value == 0 ? key.Char.ToString() : Value.ToString() + key.Char;
-            if (int.TryParse(str, out int parsed))
-            {
-                return this with { Value = Math.Clamp(parsed, Min, Max) };
-            }
+            int digit = key.Char - '0';
+            long nextValue = (long)Value * 10 + (Value < 0 ? -digit : digit);
+            
+            if (nextValue >= Min && nextValue <= Max)
+                return this with { Value = (int)nextValue };
+            else if (nextValue > Max)
+                return this with { Value = Max };
+            else if (nextValue < Min)
+                return this with { Value = Min };
         }
         
         if (key.Char == '-' && Min < 0) 

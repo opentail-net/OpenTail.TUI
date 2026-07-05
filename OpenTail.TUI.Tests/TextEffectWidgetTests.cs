@@ -155,6 +155,100 @@ public class MarkdownBlockTests
 
         Assert.Null(exception);
     }
+
+    [Fact]
+    public void Render_ZeroSizedArea_DoesNotThrow()
+    {
+        var buffer = new CellBuffer(10, 1);
+
+        var exception = Record.Exception(() => new MarkdownBlock("[x](y)").Render(new Rect(0, 0, 0, 1), buffer));
+
+        Assert.Null(exception);
+    }
+
+    [Fact]
+    public void Render_Link_DrawsOnlyTheLabelText_Underlined()
+    {
+        var buffer = new CellBuffer(30, 1);
+
+        new MarkdownBlock("See [docs](https://example.com) now", Style.Default)
+            .Render(new Rect(0, 0, 30, 1), buffer);
+
+        var row = ToRows(buffer)[0];
+        Assert.Contains("See docs now", row, StringComparison.Ordinal);
+        Assert.DoesNotContain("https://example.com", row, StringComparison.Ordinal);
+        Assert.DoesNotContain("[", row, StringComparison.Ordinal);
+        Assert.True(buffer[4, 0].Style.Underline); // 'd' of "docs"
+    }
+
+    [Fact]
+    public void FindLinks_ReturnsTheLabelRectAndTheUrl_NotTheWholeLine()
+    {
+        var area = new Rect(0, 0, 30, 1);
+
+        var links = new MarkdownBlock("See [docs](https://example.com) now").FindLinks(area);
+
+        var link = Assert.Single(links);
+        Assert.Equal("https://example.com", link.Url);
+        Assert.Equal(4, link.Area.X);      // right after "See "
+        Assert.Equal(4, link.Area.Width);  // "docs" is 4 columns wide
+    }
+
+    [Fact]
+    public void FindLinks_MultipleLinksAcrossLines_ReturnsAllOfThem()
+    {
+        var area = new Rect(0, 0, 30, 3);
+        var markdown = "[first](https://a.test)\nplain line\n[second](https://b.test)";
+
+        var links = new MarkdownBlock(markdown).FindLinks(area);
+
+        Assert.Equal(2, links.Count);
+        Assert.Equal("https://a.test", links[0].Url);
+        Assert.Equal(0, links[0].Area.Y);
+        Assert.Equal("https://b.test", links[1].Url);
+        Assert.Equal(2, links[1].Area.Y);
+    }
+
+    [Fact]
+    public void FindLinks_SkipsHeaderLines_HeadersAreNeverParsedForInlineSyntax()
+    {
+        var area = new Rect(0, 0, 40, 1);
+
+        // A literal link-looking string inside a header renders as raw text, not a link —
+        // matches Render, which never inline-parses header lines.
+        var links = new MarkdownBlock("# [not a link](https://example.com)").FindLinks(area);
+
+        Assert.Empty(links);
+    }
+
+    [Fact]
+    public void FindLinks_ZeroSizedArea_ReturnsEmptyRatherThanThrowing()
+    {
+        var exception = Record.Exception(() => new MarkdownBlock("[x](y)").FindLinks(new Rect(0, 0, 0, 1)));
+
+        Assert.Null(exception);
+        Assert.Empty(new MarkdownBlock("[x](y)").FindLinks(new Rect(0, 0, 0, 1)));
+    }
+
+    [Fact]
+    public void HitTest_ClickOnTheLinkLabel_ReturnsItsUrl()
+    {
+        var area = new Rect(0, 0, 30, 1);
+        var block = new MarkdownBlock("See [docs](https://example.com) now");
+
+        var url = block.HitTest(area, clickX: 5, clickY: 0); // inside "docs"
+
+        Assert.Equal("https://example.com", url);
+    }
+
+    [Fact]
+    public void HitTest_ClickOutsideAnyLink_ReturnsNull()
+    {
+        var area = new Rect(0, 0, 30, 1);
+        var block = new MarkdownBlock("See [docs](https://example.com) now");
+
+        Assert.Null(block.HitTest(area, clickX: 0, clickY: 0)); // 'S' of "See"
+    }
 }
 
 public class CodeBlockTests

@@ -18,7 +18,7 @@ public class GridLayoutTests
             )
             .Split(area);
 
-        Assert.Equal(3, rects.Count);
+        Assert.Equal(3, rects.Length);
         Assert.Equal(2, rects[0].Height);
         Assert.Equal(5, rects[1].Height); // 50% of 10
         Assert.Equal(3, rects[2].Height); // remaining 3
@@ -36,7 +36,7 @@ public class GridLayoutTests
             )
             .Split(area);
 
-        Assert.Equal(3, rects.Count);
+        Assert.Equal(3, rects.Length);
         Assert.Equal(4, rects[0].Width);
         Assert.Equal(3, rects[1].Width);
         Assert.Equal(3, rects[2].Width);

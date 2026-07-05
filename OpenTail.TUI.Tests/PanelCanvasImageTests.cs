@@ -182,3 +182,198 @@ public class ImageWidgetTests
         Assert.Null(exception);
     }
 }
+
+// FromBmpFile is exercised end-to-end through Render's output (foreground/background colors of
+// the rendered half-block cells) rather than reaching into ImageWidget's private pixel array —
+// that's the same surface a real caller gets, and it validates the whole decode pipeline, not
+// just an isolated parsing step.
+public class ImageWidgetBmpTests
+{
+    private static byte[] BuildBmp(int width, int height, Func<int, int, (int R, int G, int B)> pixelAt,
+        bool topDown = false, int bitsPerPixel = 24)
+    {
+        var bytesPerPixel = bitsPerPixel / 8;
+        var rowStride = ((width * bytesPerPixel) + 3) / 4 * 4;
+        var pixelDataOffset = 14 + 40;
+        var fileSize = pixelDataOffset + (rowStride * height);
+
+        var data = new byte[fileSize];
+        data[0] = (byte)'B';
+        data[1] = (byte)'M';
+        BitConverter.GetBytes(fileSize).CopyTo(data, 2);
+        BitConverter.GetBytes(pixelDataOffset).CopyTo(data, 10);
+        BitConverter.GetBytes(40).CopyTo(data, 14);
+        BitConverter.GetBytes(width).CopyTo(data, 18);
+        BitConverter.GetBytes(topDown ? -height : height).CopyTo(data, 22);
+        BitConverter.GetBytes((short)1).CopyTo(data, 26);
+        BitConverter.GetBytes((short)bitsPerPixel).CopyTo(data, 28);
+        BitConverter.GetBytes(0).CopyTo(data, 30);
+
+        for (var row = 0; row < height; row++)
+        {
+            var fileRow = topDown ? row : height - 1 - row;
+            var rowOffset = pixelDataOffset + (fileRow * rowStride);
+            for (var x = 0; x < width; x++)
+            {
+                var (r, g, b) = pixelAt(x, row);
+                var pixelOffset = rowOffset + (x * bytesPerPixel);
+                data[pixelOffset] = (byte)b;
+                data[pixelOffset + 1] = (byte)g;
+                data[pixelOffset + 2] = (byte)r;
+            }
+        }
+
+        return data;
+    }
+
+    private static string WriteTempBmp(byte[] bytes)
+    {
+        var path = Path.GetTempFileName();
+        File.WriteAllBytes(path, bytes);
+        return path;
+    }
+
+    [Fact]
+    public void FromBmpFile_BottomUp24Bit_DecodesEachPixelToItsCorrectPositionAndColor()
+    {
+        var bytes = BuildBmp(2, 2, (x, y) => (x, y) switch
+        {
+            (0, 0) => (255, 0, 0),
+            (1, 0) => (0, 255, 0),
+            (0, 1) => (0, 0, 255),
+            _ => (255, 255, 255),
+        });
+        var path = WriteTempBmp(bytes);
+
+        try
+        {
+            var widget = ImageWidget.FromBmpFile(path);
+            Assert.Equal(2, widget.PixelWidth);
+            Assert.Equal(2, widget.PixelHeight);
+
+            var buffer = new CellBuffer(2, 1);
+            widget.Render(new Rect(0, 0, 2, 1), buffer);
+
+            Assert.Equal(new Color(255, 0, 0), buffer[0, 0].Style.Foreground); // top-left
+            Assert.Equal(new Color(0, 0, 255), buffer[0, 0].Style.Background); // bottom-left
+            Assert.Equal(new Color(0, 255, 0), buffer[1, 0].Style.Foreground); // top-right
+            Assert.Equal(new Color(255, 255, 255), buffer[1, 0].Style.Background); // bottom-right
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void FromBmpFile_TopDown_DoesNotFlipRowsLikeTheDefaultBottomUpDoes()
+    {
+        var bytes = BuildBmp(1, 2, (_, y) => y == 0 ? (255, 0, 0) : (0, 0, 255), topDown: true);
+        var path = WriteTempBmp(bytes);
+
+        try
+        {
+            var widget = ImageWidget.FromBmpFile(path);
+            var buffer = new CellBuffer(1, 1);
+            widget.Render(new Rect(0, 0, 1, 1), buffer);
+
+            Assert.Equal(new Color(255, 0, 0), buffer[0, 0].Style.Foreground);
+            Assert.Equal(new Color(0, 0, 255), buffer[0, 0].Style.Background);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void FromBmpFile_32BitPixels_DecodesCorrectlyIgnoringTheFourthByte()
+    {
+        var bytes = BuildBmp(1, 1, (_, _) => (10, 20, 30), bitsPerPixel: 32);
+        var path = WriteTempBmp(bytes);
+
+        try
+        {
+            var widget = ImageWidget.FromBmpFile(path);
+            var buffer = new CellBuffer(1, 1);
+            widget.Render(new Rect(0, 0, 1, 1), buffer);
+
+            Assert.Equal(new Color(10, 20, 30), buffer[0, 0].Style.Foreground);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void FromBmpFile_TruncatedPixelData_DoesNotThrow()
+    {
+        var bytes = BuildBmp(2, 2, (_, _) => (255, 255, 255));
+        var truncated = bytes[..^4];
+        var path = WriteTempBmp(truncated);
+
+        try
+        {
+            var exception = Record.Exception(() =>
+                ImageWidget.FromBmpFile(path).Render(new Rect(0, 0, 2, 1), new CellBuffer(2, 1)));
+
+            Assert.Null(exception);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void FromBmpFile_MissingSignature_ThrowsNotSupportedException()
+    {
+        var bytes = BuildBmp(1, 1, (_, _) => (0, 0, 0));
+        bytes[0] = (byte)'X';
+        var path = WriteTempBmp(bytes);
+
+        try
+        {
+            Assert.Throws<NotSupportedException>(() => ImageWidget.FromBmpFile(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void FromBmpFile_CompressedBmp_ThrowsNotSupportedException()
+    {
+        var bytes = BuildBmp(1, 1, (_, _) => (0, 0, 0));
+        BitConverter.GetBytes(1).CopyTo(bytes, 30); // BI_RLE8
+        var path = WriteTempBmp(bytes);
+
+        try
+        {
+            Assert.Throws<NotSupportedException>(() => ImageWidget.FromBmpFile(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void FromBmpFile_UnsupportedBitDepth_ThrowsNotSupportedException()
+    {
+        var bytes = BuildBmp(1, 1, (_, _) => (0, 0, 0));
+        BitConverter.GetBytes((short)8).CopyTo(bytes, 28);
+        var path = WriteTempBmp(bytes);
+
+        try
+        {
+            Assert.Throws<NotSupportedException>(() => ImageWidget.FromBmpFile(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+}

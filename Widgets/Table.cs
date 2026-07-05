@@ -34,11 +34,17 @@ public sealed class Table(
     Style? dividerStyle = null,
     bool bordered = false,
     BorderType borderType = BorderType.Rounded,
-    bool AlternateColors = false,
+    bool alternateColors = false,
     ViewportState state = default,
     int? selectedIndex = null,
     Style? selectedStyle = null) : IWidget
 {
+    private static readonly char[] SquareBorders = { '┌', '┐', '└', '┘', '─', '│', '┬', '┴', '├', '┤', '┼' };
+    private static readonly char[] DoubleBorders = { '╔', '╗', '╚', '╝', '═', '║', '╦', '╩', '╠', '╣', '╬' };
+    private static readonly char[] HeavyBorders = { '┏', '┓', '┗', '┛', '━', '┃', '┳', '┻', '┣', '┫', '╋' };
+    private static readonly char[] AsciiBorders = { '+', '+', '+', '+', '-', '|', '+', '+', '+', '+', '+' };
+    private static readonly char[] RoundedBorders = { '╭', '╮', '╰', '╯', '─', '│', '┬', '┴', '├', '┤', '┼' };
+
     public void Render(Rect area, CellBuffer buffer)
     {
         if (area.Width <= 0 || area.Height <= 0 || columns.Count == 0)
@@ -49,11 +55,11 @@ public sealed class Table(
 
         char[] runes = borderType switch
         {
-            BorderType.Square => new[] { '┌', '┐', '└', '┘', '─', '│', '┬', '┴', '├', '┤', '┼' },
-            BorderType.Double => new[] { '╔', '╗', '╚', '╝', '═', '║', '╦', '╩', '╠', '╣', '╬' },
-            BorderType.Heavy => new[] { '┏', '┓', '┗', '┛', '━', '┃', '┳', '┻', '┣', '┫', '╋' },
-            BorderType.Ascii => new[] { '+', '+', '+', '+', '-', '|', '+', '+', '+', '+', '+' },
-            _ => new[] { '╭', '╮', '╰', '╯', '─', '│', '┬', '┴', '├', '┤', '┼' }
+            BorderType.Square => SquareBorders,
+            BorderType.Double => DoubleBorders,
+            BorderType.Heavy => HeavyBorders,
+            BorderType.Ascii => AsciiBorders,
+            _ => RoundedBorders
         };
 
         var TopLeft = new Rune(runes[0]);
@@ -146,7 +152,7 @@ public sealed class Table(
                 }
                 else
                 {
-                    style = (AlternateColors && rowIndex % 2 == 1) 
+                    style = (alternateColors && rowIndex % 2 == 1)
                         ? baseStyle with { Background = altBg } 
                         : baseStyle;
                 }

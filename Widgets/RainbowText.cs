@@ -8,7 +8,7 @@ public sealed class RainbowText(
     string text,
     double phase = 0,
     double spread = 10.0,
-    Style baseStyle = default) : IWidget
+    Style style = default) : IWidget
 {
     public void Render(Rect area, CellBuffer buffer)
     {
@@ -26,12 +26,12 @@ public sealed class RainbowText(
 
             double h = (phase + (i * spread)) % 360;
             var color = VisualEffects.HsvToRgb(h, 1.0, 1.0);
-            var style = baseStyle.WithForeground(color);
+            var cellStyle = style.WithForeground(color);
 
-            buffer.SetCell(currentX, area.Y, rune, style);
+            buffer.SetCell(currentX, area.Y, rune, cellStyle);
             if (width == 2 && currentX + 1 < area.Right)
             {
-                buffer.SetCell(currentX + 1, area.Y, TextWidth.WideContinuation, style);
+                buffer.SetCell(currentX + 1, area.Y, TextWidth.WideContinuation, cellStyle);
             }
 
             currentX += width;

@@ -50,6 +50,65 @@ public class BreadcrumbsTests
 
         Assert.Null(exception);
     }
+
+    // "Home > Settings > Profile": "Home" spans columns 0-3, " > " 4-6, "Settings" 7-14,
+    // " > " 15-17, "Profile" 18-24.
+    [Theory]
+    [InlineData(0, 0)]   // 'H' of "Home"
+    [InlineData(3, 0)]   // 'e' of "Home"
+    [InlineData(7, 1)]   // 'S' of "Settings"
+    [InlineData(18, 2)]  // 'P' of "Profile"
+    public void HitTest_ClickOnASegment_ReturnsItsIndex(int clickX, int expectedIndex)
+    {
+        var area = new Rect(0, 0, 40, 1);
+
+        var index = Breadcrumbs.HitTest(area, ["Home", "Settings", "Profile"], " > ", clickX);
+
+        Assert.Equal(expectedIndex, index);
+    }
+
+    [Fact]
+    public void HitTest_ClickOnASeparator_ReturnsNull()
+    {
+        var area = new Rect(0, 0, 40, 1);
+
+        // "Home > Settings" — the " > " separator occupies columns 4-6.
+        var index = Breadcrumbs.HitTest(area, ["Home", "Settings"], " > ", clickX: 5);
+
+        Assert.Null(index);
+    }
+
+    [Fact]
+    public void HitTest_ClickPastTheLastSegment_ReturnsNull()
+    {
+        var area = new Rect(0, 0, 40, 1);
+
+        // "Home > Profile" ends at column 13; 30 is well past it but still inside the area.
+        var index = Breadcrumbs.HitTest(area, ["Home", "Profile"], " > ", clickX: 30);
+
+        Assert.Null(index);
+    }
+
+    [Fact]
+    public void HitTest_EmptyPath_ReturnsNullRatherThanThrowing()
+    {
+        var area = new Rect(0, 0, 40, 1);
+
+        var exception = Record.Exception(() => Breadcrumbs.HitTest(area, [], " > ", clickX: 0));
+
+        Assert.Null(exception);
+        Assert.Null(Breadcrumbs.HitTest(area, [], " > ", clickX: 0));
+    }
+
+    [Fact]
+    public void HitTest_ZeroWidthArea_ReturnsNullRatherThanThrowing()
+    {
+        var area = new Rect(0, 0, 0, 1);
+
+        var exception = Record.Exception(() => Breadcrumbs.HitTest(area, ["Home"], " > ", clickX: 0));
+
+        Assert.Null(exception);
+    }
 }
 
 public class TabsTests
@@ -94,33 +153,37 @@ public class ToggleSwitchTests
     }
 
     [Fact]
-    public void Render_On_ShowsOnLabel()
+    public void ToggleSwitch_IsOn_ShowsOnText()
     {
         var buffer = new CellBuffer(10, 1);
+        new ToggleSwitch(new ToggleSwitchState(IsOn: true)).Render(new Rect(0, 0, 10, 1), buffer);
 
-        new ToggleSwitch(isOn: true).Render(new Rect(0, 0, 10, 1), buffer);
-
-        Assert.StartsWith("[ ON  ]", RowText(buffer));
+        Assert.StartsWith("[ ON  ]", RowText(buffer, 0));
+        // Verify default 'On' style includes Green and Bold
+        var style = buffer[2, 0].Style;
+        Assert.Equal(Color.Green, style.Foreground);
+        Assert.True(style.Bold);
     }
 
     [Fact]
-    public void Render_Off_ShowsOffLabel()
+    public void ToggleSwitch_IsOff_ShowsOffText()
     {
         var buffer = new CellBuffer(10, 1);
+        new ToggleSwitch(new ToggleSwitchState(IsOn: false)).Render(new Rect(0, 0, 10, 1), buffer);
 
-        new ToggleSwitch(isOn: false).Render(new Rect(0, 0, 10, 1), buffer);
-
-        Assert.StartsWith("[ OFF ]", RowText(buffer));
+        Assert.StartsWith("[ OFF ]", RowText(buffer, 0));
+        var style = buffer[2, 0].Style;
+        Assert.NotEqual(Color.Green, style.Foreground);
     }
 
     [Fact]
-    public void Render_TooNarrowArea_DoesNotThrowOrRender()
+    public void ToggleSwitch_TooSmall_DoesNotRender()
     {
-        var buffer = new CellBuffer(3, 1);
+        var buffer = new CellBuffer(10, 1);
+        new ToggleSwitch(new ToggleSwitchState(IsOn: true)).Render(new Rect(0, 0, 3, 1), buffer);
 
-        new ToggleSwitch(isOn: true).Render(new Rect(0, 0, 3, 1), buffer);
-
-        Assert.Equal(Cell.Empty, buffer[0, 0]);
+        // It shouldn't render anything because Width < 7
+        Assert.Equal("          ", RowText(buffer, 0));
     }
 }
 

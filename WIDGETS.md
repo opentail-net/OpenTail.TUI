@@ -21,11 +21,13 @@ without a real terminal.
 | Plain styled text | `Text(content, style)` |
 | A styled run to compose into a line | `Span(text, style)` + `InlineText.Render(buffer, x, y, maxRight, spans)` |
 | Pulsing/glowing text (color oscillates over time) | `GlowText(text, phase, low, high, speed)` |
-| Text cycling through hue (rainbow) | `RainbowText(text, phase, spread, baseStyle)` |
+| Text cycling through hue (rainbow) | `RainbowText(text, phase, spread, style)` |
+| A clickable hyperlink (app-detected, not a native OSC 8 terminal link) | `Link(text, style)` — always renders underlined; hit-test with `Link.HitTest(area, clickX, clickY)`, then launch it with `Link.TryOpen(url)`. Only for read-only display text — a widget that already owns clicks for its area (`TextInput`, `Table`, ...) keeps owning them, see WIDGETS.md's Conventions section |
+| A clickable folder path that opens in the OS file manager — never runs anything at that path | `Link.TryOpenFolder(path)` — refuses unless `Directory.Exists(path)` first (a file, executable or not, is rejected before any process starts) and launches the file manager by name (`explorer.exe`/`open`/`xdg-open`) rather than shell-executing the path, so there's no file-association lookup that could run something instead of browsing it |
 | Text that reveals character-by-character on a timer | `TypewriterText(text, visibleTextElements, style)` |
 | Text with a pulsing indent (breathing effect) | `PulseRevealText(text, phase, style, maxIndent, speed)` |
 | Text scrolling horizontally (marquee/ticker) | `Marquee(text, phase, style)` |
-| Markdown with headers/bold/lists | `MarkdownBlock(markdownText, ...)` |
+| Markdown with headers/bold/lists/links | `MarkdownBlock(markdownText, ...)` — `[text](url)` renders as a `Link` (label only, underlined); hit-test a click with `MarkdownBlock.HitTest(area, clickX, clickY)` (or `.FindLinks(area)` for the full list) |
 | Syntax-highlighted code (strings/numbers/keywords) | `CodeBlock(code, ...)` |
 | A one-shot color flash on an event (e.g. "just passed") | `VisualEffects.Flash(baseStyle, flashBg, flashFg, opacity)` — decays to `baseStyle` as the caller drives `opacity` toward 0 |
 | A continuous glow style without a whole widget | `VisualEffects.Glow(low, high, phase, speed)` |
@@ -38,7 +40,7 @@ without a real terminal.
 | A bordered box with a title | `Box(title, borderStyle, titleStyle)`; inner content area via `Box.Inner(area)` |
 | A border with more style/alignment control | `Panel(title, BorderType, TitleAlignment, ...)` — `BorderType`: Rounded/Square/Double/Heavy/Ascii |
 | A horizontal rule/divider, optionally labeled | `Rule(label, style)` |
-| A breadcrumb trail (`Home > Settings > Profile`) | `Breadcrumbs(path, ...)` |
+| A breadcrumb trail (`Home > Settings > Profile`) | `Breadcrumbs(path, ...)`; hit-test a click with `Breadcrumbs.HitTest(area, path, separator, clickX)` — clicking segment `i` means "go up to this level," i.e. the caller truncates its own path/state to `i + 1` entries, same as a native breadcrumb; the widget only reports which segment was clicked |
 | Tab headers with an active tab | `Tabs(titles, activeIndex, ...)` |
 | An expand/collapse section with nested content | `Collapsible(title, expanded, content, ...)` — content is any `IWidget` |
 
@@ -120,7 +122,15 @@ without a real terminal.
 | Need | Use |
 |---|---|
 | Freehand pixel drawing (braille-cell dot matrix, 2×4 pixels/cell) | `CanvasWidget(pixelWidth, pixelHeight, style)` + `.SetPixel(x, y)` |
-| Render an actual bitmap (half-block technique, 1×2 pixels/cell, full color) | `ImageWidget(Color[,] pixels)` |
+| Render an actual bitmap (half-block technique, 1×2 pixels/cell, full color) | `ImageWidget(Color[,] pixels)` — or `ImageWidget.FromBmpFile(path)` to decode an uncompressed 24/32-bit BMP directly (no image-decoding dependency; convert a photo to BMP with any image editor) |
+
+## Reaching outside the terminal
+
+| Need | Use |
+|---|---|
+| A clickable hyperlink | `Link` — see "Text & typography" above |
+| A clickable folder path that opens in the OS file manager | `Link.TryOpenFolder(path)` — see "Text & typography" above |
+| A real OS desktop notification (Action Center / Notification Center / libnotify) — not a panel drawn in the terminal | `SystemNotification.Show(title, message)` — visible even if the terminal window isn't focused; returns false rather than throwing on any failure (unsupported platform, missing `notify-send`, Focus Assist silently swallowing it) |
 
 ## Core primitives (`OpenTail.TUI.Core`)
 
@@ -140,6 +150,36 @@ without a real terminal.
 | Quit the app | `Cmds.Quit()` |
 
 ---
+
+### Conventions worth relying on
+
+A few behaviors are load-bearing enough that code (and tests) assume them without re-checking
+each time. Each of these was learned the hard way — by a bug or a miscounted test — so treat a
+change to any of them as a breaking change, not a tweak:
+
+- **Interactive widgets split into `XState` (pure `HandleKey`/`HandleMouse` transitions) + `X`
+  (stateless `Render`)** — `TextInput`, `NumberInput`, `Slider`, `CheckboxList`, `ShortcutBar`.
+  Popups/overlays that don't own persistent state instead expose a **static `Draw`**
+  (`DropdownOverlay.Draw`, `ToastOverlay.Draw`) rather than implementing `IWidget` — that's
+  intentional, not an inconsistency to "fix".
+- **`Rect.Right`/`Rect.Bottom` are exclusive bounds** (`X + Width` / `Y + Height`), matching
+  `Table`'s and every other widget's loop conditions (`x < area.Right`). Treat them as one-past-
+  the-end, not the last valid coordinate.
+- **`Table` always draws the divider row under the header**, whether `bordered` is `true` or
+  `false` — data rows start at `area.Y + 2`, not `area.Y + 1`. Getting this wrong silently
+  off-by-ones every row/selection index against the widget (this cost several tests a debugging
+  pass before the divider was the obvious culprit).
+- **Every widget's `Render` must no-op, not throw, on a zero/negative-size or off-buffer `Rect`**
+  (`area.Width <= 0`, `area.Height <= 0`, negative `area.X`/`area.Y`). When a widget reads the
+  buffer through anything other than `SetCell`/`SetText` (which bounds-check and no-op safely),
+  e.g. the raw `buffer[x, y]` indexer used to preserve style under a rendered cursor, the
+  bounds check has to be written by hand — `SetCell`'s safety doesn't cover it. (`PasswordInput`
+  shipped a negative-Y crash here once already; don't reintroduce the pattern.)
+- **Public widget constructor parameter names are load-bearing** — call sites bind to them with
+  named arguments (`bordered:`, `selectedIndex:`, ...). A rename is a breaking change across
+  every caller, not a cosmetic edit; grep for `ParamName:` repo-wide (including
+  `extensions/opentail-flightdeck/`, which root `.gitignore` hides from tools that respect it)
+  before renaming one.
 
 ### When you still don't find it here
 

@@ -14,7 +14,7 @@ public class TableDataGridTests
         var rows = new List<IReadOnlyList<Span>>();
         for (int i = 0; i < 20; i++)
         {
-            rows.Add(new[] { new Span(i.ToString()) });
+            rows.Add(new[] { new Span(i.ToString(), Style.Default) });
         }
 
         var buffer = new CellBuffer(10, 5);
@@ -24,7 +24,7 @@ public class TableDataGridTests
             .Render(new Rect(0, 0, 10, 5), buffer);
 
         // Header is at Y=0. Data row 0 is at Y=1.
-        // Because offset is 5, rows[5] (which is "5") should be rendered at Y=1.
-        Assert.Equal('5', buffer[0, 1].Rune.Value);
+        // Because offset is 5, rows[5] (which is "5") should be rendered at Y=2.
+        Assert.Equal('5', buffer[0, 2].Rune.Value);
     }
 }

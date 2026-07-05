@@ -14,7 +14,7 @@ public class CheckboxListTests
     {
         var buffer = new CellBuffer(20, 1);
 
-        new CheckboxList([new CheckboxItem("Enable", IsChecked: true)], selectedIndex: 0).Render(new Rect(0, 0, 20, 1), buffer);
+        new CheckboxList(new CheckboxListState([new CheckboxItem("Enable", IsChecked: true)], 0)).Render(new Rect(0, 0, 20, 1), buffer);
 
         Assert.StartsWith("[x]", RowText(buffer, 0));
     }
@@ -24,7 +24,7 @@ public class CheckboxListTests
     {
         var buffer = new CellBuffer(20, 1);
 
-        new CheckboxList([new CheckboxItem("Enable", IsChecked: false)], selectedIndex: 0).Render(new Rect(0, 0, 20, 1), buffer);
+        new CheckboxList(new CheckboxListState([new CheckboxItem("Enable", IsChecked: false)], 0)).Render(new Rect(0, 0, 20, 1), buffer);
 
         Assert.StartsWith("[ ]", RowText(buffer, 0));
     }
@@ -35,7 +35,7 @@ public class CheckboxListTests
         var buffer = new CellBuffer(20, 2);
         var items = new[] { new CheckboxItem("A", false), new CheckboxItem("B", false) };
 
-        new CheckboxList(items, selectedIndex: 1, Style.Default).Render(new Rect(0, 0, 20, 2), buffer);
+        new CheckboxList(new CheckboxListState(items, 1), Style.Default).Render(new Rect(0, 0, 20, 2), buffer);
 
         Assert.Equal(Style.Default.WithReverse(), buffer[4, 1].Style);
         Assert.NotEqual(Style.Default.WithReverse(), buffer[4, 0].Style);
@@ -75,7 +75,7 @@ public class CheckboxListTests
         var buffer = new CellBuffer(20, 0);
 
         var exception = Record.Exception(() =>
-            new CheckboxList([new CheckboxItem("A", false)], 0).Render(new Rect(0, 0, 20, 0), buffer));
+            new CheckboxList(new CheckboxListState([new CheckboxItem("A", false)], 0)).Render(new Rect(0, 0, 20, 0), buffer));
 
         Assert.Null(exception);
     }

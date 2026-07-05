@@ -28,11 +28,18 @@ public static class ModalHelper
     public static Rect FillCentered(Rect container, int width, int height, Style fillStyle, CellBuffer buffer)
     {
         var area = CenterRect(container, width, height);
+        Fill(area, fillStyle, buffer);
+        return area;
+    }
+
+    /// <summary>Blanks an already-resolved rect. Use when a shared layout function has already
+    /// computed the modal geometry (so both the View and the hit-test read the same rect) and the
+    /// caller just needs to paint the canvas — no re-centering.</summary>
+    public static void Fill(Rect area, Style fillStyle, CellBuffer buffer)
+    {
         var blank = new string(' ', area.Width);
         for (var row = 0; row < area.Height; row++)
             buffer.SetText(area.X, area.Y + row, blank, fillStyle, area.Width);
-
-        return area;
     }
 
     public static void RenderShadow(Rect popupRect, CellBuffer buffer)
