@@ -4,7 +4,7 @@ namespace OpenTail.TUI.Terminal;
 /// cancellable — no blocking <see cref="Console.ReadKey()"/> call left dangling at shutdown),
 /// reports current terminal size, and writes painted patches. Enters the alt-screen buffer at
 /// start and restores the caller's original screen content at stop.</summary>
-public sealed class TerminalDriver
+internal sealed class TerminalDriver
 {
     private const string Esc = "";
 

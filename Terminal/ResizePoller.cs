@@ -2,7 +2,7 @@ namespace OpenTail.TUI.Terminal;
 
 /// <summary>Windows has no SIGWINCH, so resize detection is a short poll loop rather than a
 /// signal handler — same fallback Bubble Tea itself uses on Windows.</summary>
-public sealed class ResizePoller
+internal sealed class ResizePoller
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(150);
 

@@ -279,6 +279,147 @@ public class RenderToStringTests
     }
 
     [Fact]
+    public void ActionRequiredPanel_RendersSummaryDetailsAndActions()
+    {
+        var buffer = new CellBuffer(50, 8);
+        var theme = Theme.Dark;
+
+        new ActionRequiredPanel(
+            "Approval",
+            "Run shell command?",
+            [
+                new ActionChoice("Allow", 'y', IsDefault: true),
+                new ActionChoice("Deny", 'n', IsDestructive: true),
+            ],
+            new ActionRequiredState(1),
+            theme,
+            ActionRequiredSeverity.Danger,
+            ["dotnet test", "This may take a while"])
+            .Render(new Rect(0, 0, 50, 8), buffer);
+
+        var rows = ToRows(buffer);
+        Assert.Contains("Approval", rows[0], StringComparison.Ordinal);
+        Assert.Contains("[danger]", rows[1], StringComparison.Ordinal);
+        Assert.Contains("Run shell command?", rows[1], StringComparison.Ordinal);
+        Assert.Contains("dotnet test", rows[2], StringComparison.Ordinal);
+        Assert.Contains("[y] Allow", rows[5], StringComparison.Ordinal);
+        Assert.Contains("[n] Deny", rows[6], StringComparison.Ordinal);
+        Assert.Equal(theme.Error.WithBold(), buffer[1, 6].Style);
+    }
+
+    [Fact]
+    public void ActionRequiredPanel_HitTest_ReturnsBottomAlignedActionIndex()
+    {
+        var area = new Rect(0, 0, 40, 6);
+
+        Assert.Null(ActionRequiredPanel.HitTest(area, actionCount: 2, clickY: 2));
+        Assert.Equal(0, ActionRequiredPanel.HitTest(area, actionCount: 2, clickY: 3));
+        Assert.Equal(1, ActionRequiredPanel.HitTest(area, actionCount: 2, clickY: 4));
+        Assert.Null(ActionRequiredPanel.HitTest(area, actionCount: 2, clickY: 5));
+    }
+
+    [Fact]
+    public void ActionRequiredPanel_HitTest_RejectsClicksOutsideHorizontalBounds()
+    {
+        var area = new Rect(10, 0, 40, 6);
+
+        Assert.Equal(0, ActionRequiredPanel.HitTest(area, actionCount: 2, clickX: 10, clickY: 3));
+        Assert.Null(ActionRequiredPanel.HitTest(area, actionCount: 2, clickX: 9, clickY: 3));
+        Assert.Null(ActionRequiredPanel.HitTest(area, actionCount: 2, clickX: 50, clickY: 3));
+    }
+
+    [Fact]
+    public void ActionRequiredState_HandlesNavigationAndShortcuts()
+    {
+        var state = new ActionRequiredState(0);
+
+        state = state.HandleKey(new KeyMsg(ConsoleKey.DownArrow, '\0', false, false, false), actionCount: 2);
+        Assert.Equal(1, state.SelectedIndex);
+
+        state = state.HandleKey(new KeyMsg(ConsoleKey.DownArrow, '\0', false, false, false), actionCount: 2);
+        Assert.Equal(0, state.SelectedIndex);
+
+        state = state.HandleKey(new KeyMsg(ConsoleKey.End, '\0', false, false, false), actionCount: 3);
+        Assert.Equal(2, state.SelectedIndex);
+
+        var shortcut = ActionRequiredState.ShortcutIndex(
+            [new ActionChoice("Allow", 'y'), new ActionChoice("Deny", 'n')],
+            new KeyMsg(ConsoleKey.N, 'N', false, false, false));
+
+        Assert.Equal(1, shortcut);
+    }
+
+    [Fact]
+    public void TranscriptView_RendersRoleHeadersAndWrappedBodies()
+    {
+        var buffer = new CellBuffer(12, 5);
+        var theme = Theme.Dark;
+
+        new TranscriptView(
+            [new TranscriptEntry(TranscriptRole.User, "one two three", "Prompt")],
+            ViewportState.Top,
+            theme,
+            showScrollbar: false)
+            .Render(new Rect(0, 0, 12, 5), buffer);
+
+        var rows = ToRows(buffer);
+        Assert.StartsWith("User: Prompt", rows[0]);
+        Assert.StartsWith("  one two", rows[1]);
+        Assert.StartsWith("  three", rows[2]);
+        Assert.Equal(theme.Primary.WithBold(), buffer[0, 0].Style);
+        Assert.Equal(theme.Text, buffer[2, 1].Style);
+    }
+
+    [Fact]
+    public void TranscriptView_RendersCollapsedEntriesWithoutBody()
+    {
+        var buffer = new CellBuffer(20, 3);
+
+        new TranscriptView(
+            [new TranscriptEntry(TranscriptRole.Tool, "hidden output", "Shell", Collapsed: true)],
+            ViewportState.Top,
+            Theme.Dark,
+            showScrollbar: false)
+            .Render(new Rect(0, 0, 20, 3), buffer);
+
+        var rows = ToRows(buffer);
+        Assert.StartsWith("Tool: Shell", rows[0]);
+        Assert.StartsWith("  ...", rows[1]);
+        Assert.DoesNotContain("hidden", rows[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TranscriptView_MeasuresWrappedHeightAndDrawsScrollbarWhenOverflowing()
+    {
+        var entries = new[]
+        {
+            new TranscriptEntry(TranscriptRole.Assistant, "one two three four five six"),
+            new TranscriptEntry(TranscriptRole.Error, "boom"),
+        };
+        var buffer = new CellBuffer(16, 3);
+
+        new TranscriptView(entries, ViewportState.Top, Theme.Dark)
+            .Render(new Rect(0, 0, 16, 3), buffer);
+
+        Assert.True(TranscriptView.MeasureHeight(entries, width: 15) > 3);
+        Assert.NotEqual(new Rune(' '), buffer[15, 0].Rune);
+    }
+
+    [Fact]
+    public void TranscriptView_MeasureHeight_AccountsForReservedScrollbarColumn()
+    {
+        var entries = new[]
+        {
+            new TranscriptEntry(TranscriptRole.Assistant, "abcd efgh"),
+        };
+
+        var withScrollbar = TranscriptView.MeasureHeight(entries, width: 11, showScrollbar: true);
+        var withoutScrollbar = TranscriptView.MeasureHeight(entries, width: 11, showScrollbar: false);
+
+        Assert.True(withScrollbar > withoutScrollbar);
+    }
+
+    [Fact]
     public void TypewriterText_RevealsTextElementPrefix()
     {
         var buffer = new CellBuffer(10, 1);

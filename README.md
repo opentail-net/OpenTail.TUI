@@ -1,7 +1,8 @@
 # OpenTail.TUI
 
 [![NuGet](https://img.shields.io/nuget/v/OpenTail.TUI.svg)](https://www.nuget.org/packages/OpenTail.TUI)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+![.NET 10](https://img.shields.io/badge/.NET-10-512BD4.svg)
 
 **A modern, reactive, Elm-architecture terminal UI framework for .NET.**
 
@@ -21,19 +22,20 @@ Targets **.NET 10** and is AOT-compatible.
 
 - ♻️ **Elm Architecture**: Strict unidirectional flow. You define your `Init`, your `Update` (which handles messages and returns a new state), and your `View` (which renders the state).
 - 🎞️ **Zero-Flicker Animations**: A highly optimized `CellBuffer` diffs your UI against the terminal's current state and only writes the changes. It supports smooth 30fps periodic rendering so you can easily implement live timers, spinners, and glowing text.
-- 📦 **Component-Driven Widgets**: Includes a suite of 40+ layout tools and widgets out of the box:
-  - **Layout & Structure**: `Box`, `Panel`, `Tabs`, `ModalHelper`, `Layout`/`Constraint`
-  - **Data Visualization**: `Table` (with virtualized scrolling & dynamic borders), `Tree`, `Sparkline`, `BarChart`, `Calendar`
-  - **Formatting & Text**: `Paragraph` (word-wrapping & truncation), `MarkdownBlock`, `CodeBlock`, `ExceptionView`, `Rule`
-  - **Inputs & Navigation**: `TextInput`, `PasswordInput`, `NumberInput`, `TextArea`, `CheckboxList`, `DropdownButton`/`DropdownOverlay`, `ToggleSwitch`, `Slider`, `Scrollbar`, `Breadcrumbs`, `FilePicker`, `CommandMenu`
-  - **Feedback & Overlays**: `ToastOverlay` (Z-ordered notifications), `Skeleton` (animated loading placeholders), `ProgressBar`, `Gauge`
-  - **Live/Scrolling Content**: `Viewport`, `LogViewport`, `LiveLog` (auto-following, bottom-anchored scrollback for streaming output)
+- 📦 **Component-Driven Widgets**: Includes a suite of 60+ layout tools, state helpers, and widgets out of the box:
+  - **Layout & Structure**: `Box`, `Panel`, `Tabs`, `ModalHelper`, `Layout`/`Constraint`, `SplitPane`, `Placeholder`
+  - **Data Visualization**: `Table` (with virtualized scrolling & dynamic borders), `Tree`, `Sparkline`, `BarChart`, `Calendar`, `MetricGrid`
+  - **Formatting & Text**: `Paragraph` (word-wrapping & truncation), `MarkdownBlock`, `CodeBlock`, `DiffBlock`, `ExceptionView`, `Rule`
+  - **Inputs & Navigation**: `TextInput`, `PasswordInput`, `NumberInput`, `TextArea`, `FormLayout`, `CheckboxList`, `DropdownButton`/`DropdownOverlay`, `ToggleSwitch`, `Slider`, `Scrollbar`, `Breadcrumbs`, `FilePicker`, `CommandMenu`, `CommandRegistry`, `KeyMap`, `FilterList`
+  - **Feedback & Overlays**: `ToastOverlay` (Z-ordered notifications), `Skeleton` (animated loading placeholders), `ProgressBar`, `Gauge`, `ActionRequiredPanel`
+  - **Live/Scrolling Content**: `Viewport`, `LogViewport`, `LiveLog` (auto-following, bottom-anchored scrollback for streaming output), `TranscriptView`, `FindingList`, `PastePreview`
   - **Animations & Effects**: `Marquee`, `RainbowText`, `GlowText`, `PulseRevealText`, `Spinner`, `CountdownLine`
   - **Terminal Graphics**: `CanvasWidget` (Braille rendering), `ImageWidget` (TrueColor half-block rendering)
 
   See **[WIDGETS.md](WIDGETS.md)** for the full catalog, organized by the problem each widget solves rather than alphabetically.
 - 🎨 **Rich Styling**: First-class support for `Color` structures and `Style` components, gracefully degrading to standard console colors if modern virtual terminal sequences are unsupported.
 - 🧵 **Thread Safe**: `Published<T>` gives a background task a lock-free way to hand live progress to the render loop, so a long-running operation never needs a hand-rolled lock around state the view also reads.
+- 🧭 **CLI App Primitives**: Higher-level helpers cover command palettes, keyboard routing, filtered lists, approval prompts, transcript panes, diagnostic findings, diff blocks, form rows, and terminal capability fallbacks, so screens can share the boring-but-error-prone layout and state math.
 
 ## Quick Start
 
@@ -113,9 +115,34 @@ dotnet run --project Demo
 
 Widgets themselves are stateless renderers — construct one fresh per frame with whatever data/style it needs. Where a widget needs state across frames (a text cursor, a scroll offset), that state is a separate `readonly record struct` your model owns and mutates in `Update` (e.g. `TextInputState`, `ViewportState`, `LiveLogState`), which is what keeps `Update` itself unit-testable without a real terminal.
 
+## Building Real CLI Screens
+
+The lower-level widgets are deliberately small, but common CLI application patterns have shared helpers too:
+
+```csharp
+var keyMap = new KeyMap([
+    new KeyBinding("refresh", ConsoleKey.R, "R", "Refresh", 'r'),
+    new KeyBinding("quit", ConsoleKey.Escape, "Esc", "Quit")
+]);
+
+var matches = FilterList.Apply(files, filter.Query, file => file.Name, FilterMatchMode.Fuzzy);
+var split = SplitPane.Compute(area, splitState, SplitPaneOrientation.Horizontal, minFirst: 24, minSecond: 40);
+
+new ShortcutBar(keyMap.ToShortcuts(), Theme.Dark).Render(shortcutArea, buffer);
+new ListView(matches.Select(x => x.Item.Name).ToArray(), filter.SelectedIndex, Theme.Dark.Text, Theme.Dark.Highlight)
+    .Render(split.First, buffer);
+new TranscriptView(messages, transcriptScroll, Theme.Dark).Render(split.Second, buffer);
+```
+
+These helpers do not own your application policy. They centralize the terminal-specific bookkeeping: selection clamping, hit-testing, display-width truncation, pane geometry, command lookup, paste previewing, and safe fallback behavior.
+
 ## License
 
 [MIT](LICENSE) — see the LICENSE file for details.
+
+## Inspiration
+
+OpenTail.TUI has been informed by studying excellent open-source CLI and agent-terminal projects, including Codex, Aider, Goose, Open Code Review, Qwen Code, and Wave Terminal. Those projects were used as inspiration for interaction patterns, usability ideas, and problem framing; OpenTail.TUI's implementation, public API names, and code structure are independently expressed.
 
 ---
 

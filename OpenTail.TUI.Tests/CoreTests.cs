@@ -91,6 +91,141 @@ public class TextWidthTests
     }
 }
 
+public class TextBudgetTests
+{
+    [Fact]
+    public void From_UsesRectSize()
+    {
+        var budget = TextBudget.From(new Rect(10, 20, 30, 40));
+
+        Assert.Equal(30, budget.Width);
+        Assert.Equal(40, budget.Height);
+    }
+
+    [Fact]
+    public void SafeDimensions_ClampNegativeValues()
+    {
+        var budget = new TextBudget(-3, -4);
+
+        Assert.Equal(0, budget.SafeWidth);
+        Assert.Equal(0, budget.SafeHeight);
+        Assert.True(budget.IsEmpty);
+    }
+
+    [Fact]
+    public void ReserveRowsAndColumns_SubtractChromeAndClamp()
+    {
+        var budget = new TextBudget(20, 10)
+            .ReserveRows(3)
+            .ReserveColumns(5);
+
+        Assert.Equal(15, budget.SafeWidth);
+        Assert.Equal(7, budget.SafeHeight);
+        Assert.Equal(new TextBudget(0, 0), new TextBudget(2, 2).ReserveRows(99).ReserveColumns(99));
+    }
+
+    [Fact]
+    public void ReserveRowsAndColumns_IgnoreNegativeChrome()
+    {
+        var budget = new TextBudget(20, 10)
+            .ReserveRows(-3)
+            .ReserveColumns(-5);
+
+        Assert.Equal(20, budget.SafeWidth);
+        Assert.Equal(10, budget.SafeHeight);
+    }
+
+    [Fact]
+    public void TruncateLine_UsesDisplayWidth()
+    {
+        var result = new TextBudget(3, 1).TruncateLine("界界界");
+
+        Assert.True(TextWidth.MeasureText(result) <= 3);
+    }
+
+    [Fact]
+    public void FitLines_ReturnsEmptyForEmptyBudget()
+    {
+        Assert.Empty(new TextBudget(0, 5).FitLines(["one"]));
+        Assert.Empty(new TextBudget(5, 0).FitLines(["one"]));
+        Assert.Empty(new TextBudget(5, 5).FitLines(null));
+    }
+
+    [Fact]
+    public void FitLines_TruncatesEachLineToWidth()
+    {
+        var lines = new TextBudget(4, 3).FitLines(["hello", "界界界"]);
+
+        Assert.Equal(["hel…", "界…"], lines);
+        Assert.All(lines, line => Assert.True(TextWidth.MeasureText(line) <= 4));
+    }
+
+    [Fact]
+    public void FitLines_ReplacesLastLineWhenMoreRowsExist()
+    {
+        var lines = new TextBudget(10, 2).FitLines(["one", "two", "three"]);
+
+        Assert.Equal(["one", "…"], lines);
+    }
+
+    [Fact]
+    public void FitLines_DoesNotShowOverflowIndicatorWhenRowsFitExactly()
+    {
+        var lines = new TextBudget(10, 2).FitLines(["one", "two"]);
+
+        Assert.Equal(["one", "two"], lines);
+    }
+
+    [Fact]
+    public void FitLines_WidthLimitsOverflowIndicator()
+    {
+        var lines = new TextBudget(2, 1).FitLines(["one", "two"], "more below");
+
+        Assert.Single(lines);
+        Assert.True(TextWidth.MeasureText(lines[0]) <= 2);
+    }
+
+    [Fact]
+    public void WrapWords_WrapsAtWordBoundaries()
+    {
+        var lines = new TextBudget(8, 5).WrapWords("one two three");
+
+        Assert.Equal(["one two", "three"], lines);
+    }
+
+    [Fact]
+    public void WrapWords_PreservesExplicitLineBreaks()
+    {
+        var lines = new TextBudget(20, 5).WrapWords("one\r\ntwo\nthree");
+
+        Assert.Equal(["one", "two", "three"], lines);
+    }
+
+    [Fact]
+    public void WrapWords_HardWrapsLongWords()
+    {
+        var lines = new TextBudget(4, 5).WrapWords("abcdefghij");
+
+        Assert.Equal(["abcd", "efgh", "ij"], lines);
+    }
+
+    [Fact]
+    public void WrapWordsToWidth_DoesNotApplyHeightLimit()
+    {
+        var lines = new TextBudget(4, 1).WrapWordsToWidth("one two three");
+
+        Assert.Equal(["one", "two", "thre", "e"], lines);
+    }
+
+    [Fact]
+    public void WrapWords_UsesOverflowIndicatorWhenWrappedTextExceedsHeight()
+    {
+        var lines = new TextBudget(4, 2).WrapWords("one two three");
+
+        Assert.Equal(["one", "…"], lines);
+    }
+}
+
 public class VisualEffectsTests
 {
     [Fact]

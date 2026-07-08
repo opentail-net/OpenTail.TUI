@@ -26,6 +26,10 @@
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <DebugType>embedded</DebugType>
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>OpenTail.TUI.snk</AssemblyOriginatorKeyFile>
   </PropertyGroup>
 
   <!-- Versioning via MinVer — reads git tags (e.g. v1.2.3) once this repo has any. Untagged

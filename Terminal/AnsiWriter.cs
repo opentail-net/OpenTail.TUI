@@ -3,7 +3,7 @@ namespace OpenTail.TUI.Terminal;
 /// <summary>Turns a set of cell patches into the minimal ANSI needed to paint them: cursor moves
 /// are skipped when a patch is immediately adjacent to the previous one on the same row, and SGR
 /// (style) sequences are skipped when the style hasn't changed since the last patch written.</summary>
-public static class AnsiWriter
+internal static class AnsiWriter
 {
     private const string Esc = "";
 

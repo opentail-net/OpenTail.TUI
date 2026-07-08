@@ -29,6 +29,7 @@ without a real terminal.
 | Text scrolling horizontally (marquee/ticker) | `Marquee(text, phase, style)` |
 | Markdown with headers/bold/lists/links | `MarkdownBlock(markdownText, ...)` — `[text](url)` renders as a `Link` (label only, underlined); hit-test a click with `MarkdownBlock.HitTest(area, clickX, clickY)` (or `.FindLinks(area)` for the full list) |
 | Syntax-highlighted code (strings/numbers/keywords) | `CodeBlock(code, ...)` |
+| Unified diff / patch display with added/removed/context/header styling, optional old/new line numbers, and summary counts | `DiffBlock(DiffBlock.ParseUnified(diff), theme)` + `DiffBlock.Summarize(lines)` |
 | A one-shot color flash on an event (e.g. "just passed") | `VisualEffects.Flash(baseStyle, flashBg, flashFg, opacity)` — decays to `baseStyle` as the caller drives `opacity` toward 0 |
 | A continuous glow style without a whole widget | `VisualEffects.Glow(low, high, phase, speed)` |
 
@@ -37,12 +38,14 @@ without a real terminal.
 | Need | Use |
 |---|---|
 | Split a `Rect` into columns/rows (fixed, percentage, weighted-fill) | `Layout.Horizontal()/.Vertical().Constraints(...).Split(area)` — constraints: `Length`, `Percentage`, `Min`, `Max`, `Fill(weight)` |
+| A two-pane master/detail or editor/log split with a drawable divider, ratio state, min sizes, hit-testing, and mouse resizing math | `SplitPane.Compute(...)` / `SplitPane(...).Render(...)` + `SplitPaneState.FromMouse(...)` |
 | A bordered box with a title | `Box(title, borderStyle, titleStyle)`; inner content area via `Box.Inner(area)` |
 | A border with more style/alignment control | `Panel(title, BorderType, TitleAlignment, ...)` — `BorderType`: Rounded/Square/Double/Heavy/Ascii |
 | A horizontal rule/divider, optionally labeled | `Rule(label, style)` |
 | A breadcrumb trail (`Home > Settings > Profile`) | `Breadcrumbs(path, ...)`; hit-test a click with `Breadcrumbs.HitTest(area, path, separator, clickX)` — clicking segment `i` means "go up to this level," i.e. the caller truncates its own path/state to `i + 1` entries, same as a native breadcrumb; the widget only reports which segment was clicked |
 | Tab headers with an active tab | `Tabs(titles, activeIndex, ...)` |
 | An expand/collapse section with nested content | `Collapsible(title, expanded, content, ...)` — content is any `IWidget` |
+| A centered empty/loading/error state with optional message and action hint | `Placeholder(title, message, theme, kind, actionHint)` — keeps empty panels and transient states visually consistent without hand-centering strings |
 
 ## Lists, tables & trees
 
@@ -51,18 +54,22 @@ without a real terminal.
 | A scrollable single-column list with a selected row | `ListView(items, selectedIndex, itemStyle, selectedStyle)`; hit-test a click with `ListView.HitTest(area, itemCount, selectedIndex, clickY)` (auto-centers the window on the selection) |
 | **Click a row to select it, click the selected row again to activate** | `RowClick.Index(clickY, listTopY, scrollOffset, visibleCount, rowHeight)` + `RowClick.IsActivate(clickedIndex, selectedIndex)` — centralizes the index math only; you still own whatever windowing/scroll policy you're using (linear scroll, cursor-centered, pagination, none) |
 | A multi-column table (fixed/star-weighted widths, optional borders/zebra striping) | `Table(columns, rows, headerStyle, ...)` — `TableColumn(header, ColumnWidth.Fixed(n)/.Star(weight))` |
+| Filter a list/table/command source while preserving original indexes and keeping selection valid | `FilterList.Apply(items, query, selector, mode)` + `FilterState(query, selectedIndex)` — use contains or fuzzy matching, then feed the resulting items to `ListView`, `Table`, or `CommandMenu` |
 | A checkbox list | `CheckboxList(items, selectedIndex, ...)` — `CheckboxItem(label, isChecked)` |
 | An expandable tree | `Tree(root, style)` — `TreeNode(label) { Children, Expanded }` |
 | A file/directory picker | `FilePicker(entries, selectedIndex, itemStyle, selectedStyle, directoryStyle)` — `FileEntry(name, isDirectory, depth)`; caller owns directory listing/expand state, mirroring `Tree` |
 | A command palette / fuzzy-pickable menu with groups and badges | `CommandMenu(items, selectedIndex, theme, marker)` — `CommandMenuItem(group, label, shortcut, badge, active, detail)` |
+| A command palette backed by ids, aliases, shortcuts, fuzzy search, and stable registration order | `CommandRegistry(commands).Search(query)` + `CommandRegistry.ToMenuItems(matches)` feeding `CommandMenu` — the registry owns discovery/filtering; the menu stays a renderer |
 
 ## Scrolling & live content
 
 | Need | Use |
 |---|---|
 | A plain scrollable block of lines | `Viewport(lines, ViewportState, style)` — `ViewportState.HandleKey(key, contentHeight, visibleHeight)` already handles Up/Down/PageUp/PageDown/Home/End; don't hand-roll offset arithmetic |
+| A scrollable chat/transcript with user/assistant/tool/error blocks, wrapped bodies, collapsed entries, and role styling | `TranscriptView(entries, ViewportState, theme)` — `TranscriptEntry(role, text, title?, collapsed?)` measures wrapped height with `TranscriptView.MeasureHeight(...)` so your existing `ViewportState` can drive scrolling |
 | A scrollable log with per-line keyword highlighting + scrollbar | `LogViewport(lines, ViewportState, style, highlights)` — `LogHighlightRule(text, style)` |
 | **A live, growing log that auto-follows the tail** (streaming output, run logs) | `LiveLogState` (bottom-anchored: `LinesBack` counts back from the tail, so "following" is just `LinesBack == 0` — no recomputation as lines keep arriving) + `LiveLog(visibleLines, formatter, pinnedBottomLine?)`. Use `LiveLogState.HandleKey(...)` for scroll keys and `.VisibleWindow(lines, height)` to get what to pass to `LiveLog` |
+| A bounded preview for pasted text before accepting it into a prompt/editor | `PasteSummary.FromText(text)` + `PastePreview(summary, theme)` — normalizes line endings, counts logical lines/chars, and shows a safe clipped preview with an overflow row |
 | A standalone scrollbar to pair with your own scrolling content | `Scrollbar(totalItems, viewportSize, currentScroll, style, thumbStyle)` |
 
 ## Input
@@ -71,6 +78,7 @@ without a real terminal.
 |---|---|
 | A single-line text field (cursor, selection-free editing) | `TextInputState` (pure key-handling: arrows/Home/End/Backspace/Delete, Unicode grapheme-aware) + `TextInput(state, style, cursorStyle)`; hit-test clicks with `TextInput.HitTest(area, state, clickX)` |
 | A multi-line text field | `TextAreaState` (adds Up/Down/Enter to `TextInputState`'s key handling, lines delimited by `'\n'`) + `TextArea(state, style, cursorStyle)` |
+| A labeled settings/form panel composed from existing input widgets, with focus marker, help text, validation errors, disabled labels, and field hit-testing | `FormLayout(fields, state, theme)` — each `FormField(label, editor, help?, error?, disabled?)` accepts any `IWidget`; `FormState` owns focus movement |
 
 ## Progress, status & charts
 
@@ -82,6 +90,7 @@ without a real terminal.
 | A spinner | `Spinner(frame, style)` — drive `frame` from your own phase/tick counter |
 | A list of background tasks with per-item state + inline progress | `TaskList(items, spinnerFrame, theme, progressWidth)` — `TaskListItem(name, progress?, TaskListItemState, detail?)`; states: Pending/Running/Succeeded/Warning/Failed |
 | A bottom/top status bar with left- and right-aligned segments | `StatusBar(left, right, backgroundStyle)` |
+| A compact status/usage dashboard with label/value/detail rows and optional gauges | `MetricGrid(metrics, theme)` — `MetricItem(label, value, state, fraction?, detail?)` plus `MetricGrid.Summarize(metrics)` for overall health |
 | A bar chart | `BarChart(data, ...)` — `BarData(label, value)` |
 | A compact inline trend chart | `Sparkline(data, style, min?, max?)` |
 | A month calendar grid | `Calendar(date, ...)` |
@@ -101,6 +110,7 @@ without a real terminal.
 | **Center a popup in its container and clear its background** | `ModalHelper.FillCentered(container, width, height, fillStyle, buffer)` — returns the resulting `Rect` to draw content into. Don't hand-write `mx = (area.Width - mw) / 2` — every occurrence of that formula in this codebase turned out to disagree with a sibling copy eventually |
 | Just the centered rect, no fill (e.g. you're drawing a `Box` border instead) | `ModalHelper.CenterRect(container, width, height)` — clamps so it never overflows the container, unlike hand-rolled centering |
 | A drop-shadow effect under a popup | `ModalHelper.RenderShadow(popupRect, buffer)` |
+| An action-required / permission prompt with severity, detail lines, selectable actions, keyboard state, and mouse hit-testing | `ActionRequiredPanel(title, summary, actions, state, theme, severity, details)` + `ActionRequiredState.HandleKey(...)` / `ActionRequiredPanel.HitTest(...)` — keeps approval policy in your app while centralizing the terminal layout |
 | **If a modal needs mouse hit-testing, compute its size/rect with a method your `Update` and `View` both call** — not two independently-typed copies of the same `mw`/`mh` formula. They will drift. |
 
 ## Errors
@@ -108,6 +118,7 @@ without a real terminal.
 | Need | Use |
 |---|---|
 | Pretty-print an exception (Spectre-style: bold header, dimmed frames, colored `in file:line`) | `ExceptionView(exception, ...)` |
+| Render review/lint/check findings with severity, message, file/line/rule, selection, hit-testing, and summary counts | `FindingList(findings, selectedIndex, theme)` + `FindingList.Summarize(findings)` — reusable for code review findings, diagnostics, failed checks, and search results |
 
 ## Shortcuts & mouse
 
@@ -115,6 +126,7 @@ without a real terminal.
 |---|---|
 | **A clickable `[Key] Action` shortcut bar** (bottom of screen) | `ClickableShortcutBar(theme, BarPlacement?)` — `.Render(buffer, shortcuts)` in `View`, `.OnMouse(mouse)` in `Update` returns a synthesized `KeyMsg?` to dispatch. Handles rect placement, hit-testing, and the `ConsoleKey → char` remap in one place; don't reconstruct any piece of this by hand |
 | Just the bar's rendering/hit-test primitives (no click-to-KeyMsg wiring) | `ShortcutBar(shortcuts, theme)` + static `ShortcutBar.HitTest(area, shortcuts, x, y)` |
+| Map keyboard input to stable command ids and derive shortcut-bar / command-palette items from the same source | `KeyMap(bindings).Match(key)` with `KeyBinding(commandId, key, label, action, char?, modifiers...)`; use `.ToShortcuts()` for `ShortcutBar` and `.ToCommands()` for `CommandRegistry` |
 | The shortcut data type | `Shortcut(key, label, action, char?)` |
 
 ## Pixel/image rendering
@@ -137,6 +149,7 @@ without a real terminal.
 | Need | Use |
 |---|---|
 | Measure/truncate text by **display width**, not `.Length` | `TextWidth.MeasureText(text)`, `TextWidth.Truncate(text, maxWidth, ellipsis="…")` — `.Length`-based truncation silently misrenders on any CJK/emoji content |
+| Fit dynamic lines inside a fixed rectangle after borders/headers/footers are accounted for | `TextBudget.From(area).ReserveRows(chromeRows).ReserveColumns(chromeColumns).FitLines(lines)` — truncates by display width, clamps empty space to no-op, and replaces the last visible row with an overflow indicator when more content exists |
 | A semantic color palette consistent across a screen | `Theme` (`Text`, `Muted`, `Primary`, `Accent`, `Success`, `Warning`, `Error`, ...) — `Theme.Dark` is the default |
 | Blend/interpolate colors, sine-pulse a value | `VisualEffects.Lerp(from, to, amount)`, `VisualEffects.SinePulse(phase, speed)`, `VisualEffects.HsvToRgb(h, s, v)` |
 
@@ -145,6 +158,7 @@ without a real terminal.
 | Need | Use |
 |---|---|
 | **A background `Cmd` task needs to publish live progress for `View` to read** | `Published<T>` — lock-free (`Interlocked.Exchange` + `Volatile.Read`), no shared mutable collection is ever touched by both sides at once. Reach for this the moment a background task would otherwise need a hand-rolled `lock` around a `Dictionary`/`List` that `View` also reads — that combination is a live crash (`InvalidOperationException: Collection was modified`) waiting to happen, not just a style nit |
+| Decide whether to enter rich TUI mode or fall back to plain output / ASCII glyphs | `TerminalProfile.Current()` — exposes `IsInteractive`, ANSI/color/truecolor/Unicode support, plus `Choose(unicode, ascii)` and `Glyph(unicode, ascii)` for deliberate degradation |
 | Run several commands concurrently / in sequence | `Cmds.Batch(cmd1, cmd2, ...)` / `Cmds.Sequence(...)` |
 | Fire a message after a delay, or repeatedly | `Cmds.Tick(delay, t => msg)` |
 | Quit the app | `Cmds.Quit()` |

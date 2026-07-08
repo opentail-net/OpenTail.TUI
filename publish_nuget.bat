@@ -1,0 +1,1 @@
+dotnet nuget push C:\Git\OpenTail\extensions\OpenTail.TUI\bin\Release\OpenTail.TUI.1.0.0.nupkg --api-key <YOUR_API_KEY> --source https://api.nuget.org/v3/index.json
