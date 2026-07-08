@@ -86,7 +86,14 @@ public sealed class CommandMenu(
 
     public static int? HitTest(Rect area, IReadOnlyList<CommandMenuItem> items, int clickY)
     {
+        return HitTest(area, items, area.X, clickY);
+    }
+
+    public static int? HitTest(Rect area, IReadOnlyList<CommandMenuItem> items, int clickX, int clickY)
+    {
         if (area.Width <= 0 || area.Height <= 0 || items.Count == 0)
+            return null;
+        if (clickX < area.X || clickX >= area.Right)
             return null;
 
         var row = area.Y;

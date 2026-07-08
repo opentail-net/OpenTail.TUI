@@ -72,6 +72,22 @@ public sealed class MetricGrid(
         return new MetricSummary(good, warning, error, neutral);
     }
 
+    public static int? HitTest(Rect area, int metricCount, int clickY)
+    {
+        return HitTest(area, metricCount, area.X, clickY);
+    }
+
+    public static int? HitTest(Rect area, int metricCount, int clickX, int clickY)
+    {
+        if (area.Width <= 0 || area.Height <= 0 || metricCount <= 0)
+            return null;
+        if (clickX < area.X || clickX >= area.Right)
+            return null;
+
+        var index = clickY - area.Y;
+        return index >= 0 && index < Math.Min(metricCount, area.Height) ? index : null;
+    }
+
     private void RenderRow(Rect area, CellBuffer buffer, int rowOffset, MetricItem metric, int actualLabelWidth)
     {
         var y = area.Y + rowOffset;

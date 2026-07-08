@@ -32,7 +32,14 @@ public sealed class FindingList(
 
     public static int? HitTest(Rect area, int itemCount, int selectedIndex, int clickY)
     {
+        return HitTest(area, itemCount, selectedIndex, area.X, clickY);
+    }
+
+    public static int? HitTest(Rect area, int itemCount, int selectedIndex, int clickX, int clickY)
+    {
         if (area.Width <= 0 || area.Height <= 0 || itemCount <= 0)
+            return null;
+        if (clickX < area.X || clickX >= area.Right)
             return null;
 
         var (start, end) = ComputeVisibleRange(area, itemCount, selectedIndex);

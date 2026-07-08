@@ -102,6 +102,22 @@ public sealed class DiffBlock(
         return new DiffSummary(added, removed, hunks);
     }
 
+    public static int? HitTest(Rect area, int lineCount, int clickY)
+    {
+        return HitTest(area, lineCount, area.X, clickY);
+    }
+
+    public static int? HitTest(Rect area, int lineCount, int clickX, int clickY)
+    {
+        if (area.Width <= 0 || area.Height <= 0 || lineCount <= 0)
+            return null;
+        if (clickX < area.X || clickX >= area.Right)
+            return null;
+
+        var index = clickY - area.Y;
+        return index >= 0 && index < Math.Min(lineCount, area.Height) ? index : null;
+    }
+
     private void RenderLine(Rect area, CellBuffer buffer, int rowOffset, DiffLine line, int numberWidth)
     {
         var y = area.Y + rowOffset;

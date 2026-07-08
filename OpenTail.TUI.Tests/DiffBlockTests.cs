@@ -132,4 +132,16 @@ diff --git a/a.cs b/a.cs
         Assert.Contains("…", row, StringComparison.Ordinal);
         Assert.Equal(12, row.Length);
     }
+
+    [Fact]
+    public void HitTest_ReturnsVisibleLineIndexAndRejectsOutsideBounds()
+    {
+        var area = new Rect(5, 10, 20, 2);
+
+        Assert.Equal(0, DiffBlock.HitTest(area, lineCount: 3, clickX: 5, clickY: 10));
+        Assert.Equal(1, DiffBlock.HitTest(area, lineCount: 3, clickX: 24, clickY: 11));
+        Assert.Null(DiffBlock.HitTest(area, lineCount: 3, clickX: 4, clickY: 10));
+        Assert.Null(DiffBlock.HitTest(area, lineCount: 3, clickX: 25, clickY: 10));
+        Assert.Null(DiffBlock.HitTest(area, lineCount: 3, clickX: 5, clickY: 12));
+    }
 }

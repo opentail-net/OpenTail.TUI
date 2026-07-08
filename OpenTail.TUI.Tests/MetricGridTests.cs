@@ -110,4 +110,16 @@ public class MetricGridTests
         Assert.Equal(4, summary.Total);
         Assert.Equal(MetricState.Error, summary.WorstState);
     }
+
+    [Fact]
+    public void HitTest_ReturnsVisibleMetricIndexAndRejectsOutsideBounds()
+    {
+        var area = new Rect(5, 10, 20, 2);
+
+        Assert.Equal(0, MetricGrid.HitTest(area, metricCount: 3, clickX: 5, clickY: 10));
+        Assert.Equal(1, MetricGrid.HitTest(area, metricCount: 3, clickX: 24, clickY: 11));
+        Assert.Null(MetricGrid.HitTest(area, metricCount: 3, clickX: 4, clickY: 10));
+        Assert.Null(MetricGrid.HitTest(area, metricCount: 3, clickX: 25, clickY: 10));
+        Assert.Null(MetricGrid.HitTest(area, metricCount: 1, clickX: 5, clickY: 11));
+    }
 }

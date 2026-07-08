@@ -29,7 +29,7 @@ without a real terminal.
 | Text scrolling horizontally (marquee/ticker) | `Marquee(text, phase, style)` |
 | Markdown with headers/bold/lists/links | `MarkdownBlock(markdownText, ...)` — `[text](url)` renders as a `Link` (label only, underlined); hit-test a click with `MarkdownBlock.HitTest(area, clickX, clickY)` (or `.FindLinks(area)` for the full list) |
 | Syntax-highlighted code (strings/numbers/keywords) | `CodeBlock(code, ...)` |
-| Unified diff / patch display with added/removed/context/header styling, optional old/new line numbers, and summary counts | `DiffBlock(DiffBlock.ParseUnified(diff), theme)` + `DiffBlock.Summarize(lines)` |
+| Unified diff / patch display with added/removed/context/header styling, optional old/new line numbers, summary counts, and row hit-testing | `DiffBlock(DiffBlock.ParseUnified(diff), theme)` + `DiffBlock.Summarize(lines)` + `DiffBlock.HitTest(...)` |
 | A one-shot color flash on an event (e.g. "just passed") | `VisualEffects.Flash(baseStyle, flashBg, flashFg, opacity)` — decays to `baseStyle` as the caller drives `opacity` toward 0 |
 | A continuous glow style without a whole widget | `VisualEffects.Glow(low, high, phase, speed)` |
 
@@ -58,7 +58,7 @@ without a real terminal.
 | A checkbox list | `CheckboxList(items, selectedIndex, ...)` — `CheckboxItem(label, isChecked)` |
 | An expandable tree | `Tree(root, style)` — `TreeNode(label) { Children, Expanded }` |
 | A file/directory picker | `FilePicker(entries, selectedIndex, itemStyle, selectedStyle, directoryStyle)` — `FileEntry(name, isDirectory, depth)`; caller owns directory listing/expand state, mirroring `Tree` |
-| A command palette / fuzzy-pickable menu with groups and badges | `CommandMenu(items, selectedIndex, theme, marker)` — `CommandMenuItem(group, label, shortcut, badge, active, detail)` |
+| A command palette / fuzzy-pickable menu with groups and badges | `CommandMenu(items, selectedIndex, theme, marker)` — `CommandMenuItem(group, label, shortcut, badge, active, detail)`; hit-test rows with `CommandMenu.HitTest(area, items, clickX, clickY)` |
 | A command palette backed by ids, aliases, shortcuts, fuzzy search, and stable registration order | `CommandRegistry(commands).Search(query)` + `CommandRegistry.ToMenuItems(matches)` feeding `CommandMenu` — the registry owns discovery/filtering; the menu stays a renderer |
 
 ## Scrolling & live content
@@ -66,7 +66,7 @@ without a real terminal.
 | Need | Use |
 |---|---|
 | A plain scrollable block of lines | `Viewport(lines, ViewportState, style)` — `ViewportState.HandleKey(key, contentHeight, visibleHeight)` already handles Up/Down/PageUp/PageDown/Home/End; don't hand-roll offset arithmetic |
-| A scrollable chat/transcript with user/assistant/tool/error blocks, wrapped bodies, collapsed entries, and role styling | `TranscriptView(entries, ViewportState, theme)` — `TranscriptEntry(role, text, title?, collapsed?)` measures wrapped height with `TranscriptView.MeasureHeight(...)` so your existing `ViewportState` can drive scrolling |
+| A scrollable chat/transcript with user/assistant/tool/error blocks, wrapped bodies, collapsed entries, and role styling | `TranscriptView(entries, ViewportState, theme)` — `TranscriptEntry(role, text, title?, collapsed?)` measures wrapped height with `TranscriptView.MeasureHeight(...)`; map mouse clicks back to source entries with `TranscriptView.HitTest(...)` |
 | A scrollable log with per-line keyword highlighting + scrollbar | `LogViewport(lines, ViewportState, style, highlights)` — `LogHighlightRule(text, style)` |
 | **A live, growing log that auto-follows the tail** (streaming output, run logs) | `LiveLogState` (bottom-anchored: `LinesBack` counts back from the tail, so "following" is just `LinesBack == 0` — no recomputation as lines keep arriving) + `LiveLog(visibleLines, formatter, pinnedBottomLine?)`. Use `LiveLogState.HandleKey(...)` for scroll keys and `.VisibleWindow(lines, height)` to get what to pass to `LiveLog` |
 | A bounded preview for pasted text before accepting it into a prompt/editor | `PasteSummary.FromText(text)` + `PastePreview(summary, theme)` — normalizes line endings, counts logical lines/chars, and shows a safe clipped preview with an overflow row |
@@ -90,7 +90,7 @@ without a real terminal.
 | A spinner | `Spinner(frame, style)` — drive `frame` from your own phase/tick counter |
 | A list of background tasks with per-item state + inline progress | `TaskList(items, spinnerFrame, theme, progressWidth)` — `TaskListItem(name, progress?, TaskListItemState, detail?)`; states: Pending/Running/Succeeded/Warning/Failed |
 | A bottom/top status bar with left- and right-aligned segments | `StatusBar(left, right, backgroundStyle)` |
-| A compact status/usage dashboard with label/value/detail rows and optional gauges | `MetricGrid(metrics, theme)` — `MetricItem(label, value, state, fraction?, detail?)` plus `MetricGrid.Summarize(metrics)` for overall health |
+| A compact status/usage dashboard with label/value/detail rows and optional gauges | `MetricGrid(metrics, theme)` — `MetricItem(label, value, state, fraction?, detail?)` plus `MetricGrid.Summarize(metrics)` for overall health; hit-test metric rows with `MetricGrid.HitTest(...)` |
 | A bar chart | `BarChart(data, ...)` — `BarData(label, value)` |
 | A compact inline trend chart | `Sparkline(data, style, min?, max?)` |
 | A month calendar grid | `Calendar(date, ...)` |
@@ -118,7 +118,7 @@ without a real terminal.
 | Need | Use |
 |---|---|
 | Pretty-print an exception (Spectre-style: bold header, dimmed frames, colored `in file:line`) | `ExceptionView(exception, ...)` |
-| Render review/lint/check findings with severity, message, file/line/rule, selection, hit-testing, and summary counts | `FindingList(findings, selectedIndex, theme)` + `FindingList.Summarize(findings)` — reusable for code review findings, diagnostics, failed checks, and search results |
+| Render review/lint/check findings with severity, message, file/line/rule, selection, hit-testing, and summary counts | `FindingList(findings, selectedIndex, theme)` + `FindingList.Summarize(findings)` + `FindingList.HitTest(...)` — reusable for code review findings, diagnostics, failed checks, and search results |
 
 ## Shortcuts & mouse
 

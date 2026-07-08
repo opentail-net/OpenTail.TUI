@@ -85,6 +85,16 @@ public class FindingListTests
     }
 
     [Fact]
+    public void HitTest_RejectsClicksOutsideHorizontalBounds()
+    {
+        var area = new Rect(5, 10, 40, 2);
+
+        Assert.Equal(0, FindingList.HitTest(area, itemCount: 3, selectedIndex: 0, clickX: 5, clickY: 10));
+        Assert.Null(FindingList.HitTest(area, itemCount: 3, selectedIndex: 0, clickX: 4, clickY: 10));
+        Assert.Null(FindingList.HitTest(area, itemCount: 3, selectedIndex: 0, clickX: 45, clickY: 10));
+    }
+
+    [Fact]
     public void Render_CentersVisibleWindowOnSelection()
     {
         var buffer = new CellBuffer(20, 3);

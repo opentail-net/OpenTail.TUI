@@ -279,6 +279,21 @@ public class RenderToStringTests
     }
 
     [Fact]
+    public void CommandMenu_HitTest_RejectsClicksOutsideHorizontalBounds()
+    {
+        var area = new Rect(5, 10, 40, 5);
+        var items = new[]
+        {
+            new CommandMenuItem("Models", "Roster", '1'),
+            new CommandMenuItem("Models", "Find Models", '2'),
+        };
+
+        Assert.Equal(0, CommandMenu.HitTest(area, items, clickX: 5, clickY: 11));
+        Assert.Null(CommandMenu.HitTest(area, items, clickX: 4, clickY: 11));
+        Assert.Null(CommandMenu.HitTest(area, items, clickX: 45, clickY: 11));
+    }
+
+    [Fact]
     public void ActionRequiredPanel_RendersSummaryDetailsAndActions()
     {
         var buffer = new CellBuffer(50, 8);
@@ -417,6 +432,36 @@ public class RenderToStringTests
         var withoutScrollbar = TranscriptView.MeasureHeight(entries, width: 11, showScrollbar: false);
 
         Assert.True(withScrollbar > withoutScrollbar);
+    }
+
+    [Fact]
+    public void TranscriptView_HitTest_ReturnsEntryIndexForRenderedRows()
+    {
+        var entries = new[]
+        {
+            new TranscriptEntry(TranscriptRole.User, "one two three", "Prompt"),
+            new TranscriptEntry(TranscriptRole.Assistant, "answer"),
+        };
+        var area = new Rect(0, 0, 12, 5);
+
+        Assert.Equal(0, TranscriptView.HitTest(area, entries, ViewportState.Top, clickX: 0, clickY: 0, showScrollbar: false));
+        Assert.Equal(0, TranscriptView.HitTest(area, entries, ViewportState.Top, clickX: 2, clickY: 2, showScrollbar: false));
+        Assert.Null(TranscriptView.HitTest(area, entries, ViewportState.Top, clickX: 0, clickY: 3, showScrollbar: false));
+        Assert.Equal(1, TranscriptView.HitTest(area, entries, ViewportState.Top, clickX: 0, clickY: 4, showScrollbar: false));
+    }
+
+    [Fact]
+    public void TranscriptView_HitTest_UsesScrollOffsetAndIgnoresScrollbarColumn()
+    {
+        var entries = new[]
+        {
+            new TranscriptEntry(TranscriptRole.User, "first"),
+            new TranscriptEntry(TranscriptRole.Assistant, "second"),
+        };
+        var area = new Rect(0, 0, 12, 2);
+
+        Assert.Equal(1, TranscriptView.HitTest(area, entries, new ViewportState(3), clickX: 0, clickY: 1));
+        Assert.Null(TranscriptView.HitTest(area, entries, new ViewportState(3), clickX: 11, clickY: 1));
     }
 
     [Fact]

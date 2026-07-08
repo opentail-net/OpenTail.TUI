@@ -57,28 +57,56 @@ public sealed class TranscriptView(
         return BuildLines(entries, textWidth, Theme.Dark).Count;
     }
 
+    public static int? HitTest(
+        Rect area,
+        IReadOnlyList<TranscriptEntry> entries,
+        ViewportState state,
+        int clickX,
+        int clickY,
+        bool showScrollbar = true)
+    {
+        if (area.Width <= 0 || area.Height <= 0 || entries.Count == 0)
+            return null;
+        if (clickX < area.X || clickX >= area.Right || clickY < area.Y || clickY >= area.Bottom)
+            return null;
+
+        var textWidth = showScrollbar ? area.Width - 1 : area.Width;
+        if (textWidth <= 0)
+            return null;
+
+        if (showScrollbar && clickX == area.Right - 1)
+            return null;
+
+        var lines = BuildLines(entries, textWidth, Theme.Dark);
+        var maxOffset = Math.Max(0, lines.Count - area.Height);
+        var offset = Math.Clamp(state.Offset, 0, maxOffset);
+        var lineIndex = offset + (clickY - area.Y);
+        return lineIndex >= 0 && lineIndex < lines.Count ? lines[lineIndex].EntryIndex : null;
+    }
+
     private static IReadOnlyList<TranscriptLine> BuildLines(IReadOnlyList<TranscriptEntry> entries, int width, Theme theme)
     {
         var lines = new List<TranscriptLine>();
         var bodyWidth = Math.Max(0, width - 2);
 
-        foreach (var entry in entries)
+        for (var entryIndex = 0; entryIndex < entries.Count; entryIndex++)
         {
+            var entry = entries[entryIndex];
             if (lines.Count > 0)
-                lines.Add(new TranscriptLine(string.Empty, theme.Text));
+                lines.Add(new TranscriptLine(string.Empty, theme.Text, null));
 
             var header = entry.Title is null ? RoleLabel(entry.Role) : $"{RoleLabel(entry.Role)}: {entry.Title}";
-            lines.Add(new TranscriptLine(header, HeaderStyle(entry.Role, theme)));
+            lines.Add(new TranscriptLine(header, HeaderStyle(entry.Role, theme), entryIndex));
 
             if (entry.Collapsed)
             {
-                lines.Add(new TranscriptLine("  ...", theme.Muted));
+                lines.Add(new TranscriptLine("  ...", theme.Muted, entryIndex));
                 continue;
             }
 
             var wrapped = new TextBudget(bodyWidth, 1).WrapWordsToWidth(entry.Text);
             foreach (var bodyLine in wrapped)
-                lines.Add(new TranscriptLine("  " + bodyLine, BodyStyle(entry.Role, theme)));
+                lines.Add(new TranscriptLine("  " + bodyLine, BodyStyle(entry.Role, theme), entryIndex));
         }
 
         return lines;
@@ -111,5 +139,5 @@ public sealed class TranscriptView(
         _ => theme.Text,
     };
 
-    private readonly record struct TranscriptLine(string Text, Style Style);
+    private readonly record struct TranscriptLine(string Text, Style Style, int? EntryIndex);
 }

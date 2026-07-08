@@ -87,7 +87,14 @@ public sealed class FormLayout(
 
     public static int? HitTest(Rect area, IReadOnlyList<FormField> fields, int rowGap, int clickY)
     {
+        return HitTest(area, fields, rowGap, area.X, clickY);
+    }
+
+    public static int? HitTest(Rect area, IReadOnlyList<FormField> fields, int rowGap, int clickX, int clickY)
+    {
         if (area.Width <= 0 || area.Height <= 0 || fields.Count == 0)
+            return null;
+        if (clickX < area.X || clickX >= area.Right)
             return null;
 
         var y = area.Y;
