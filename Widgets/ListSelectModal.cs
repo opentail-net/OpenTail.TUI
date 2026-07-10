@@ -47,6 +47,12 @@ public static class ListSelectModal
     public static Rect ListRect(Rect container, int width, int height, int listStartRow = 3) =>
         ListRectFor(ModalHelper.CenterRect(container, width, height), listStartRow);
 
+    /// <summary>Modal height that exactly fits <paramref name="itemCount"/> rows below a title at
+    /// <paramref name="listStartRow"/>, with one blank row of bottom margin — the height every
+    /// caller of <see cref="Draw"/>/<see cref="ListRect"/> needs and would otherwise hand-derive
+    /// (and risk drifting out of sync with <paramref name="listStartRow"/>) independently.</summary>
+    public static int HeightFor(int itemCount, int listStartRow = 3) => listStartRow + itemCount + 1;
+
     private static Rect ListRectFor(Rect modal, int listStartRow) =>
         new(modal.X + 2, modal.Y + listStartRow, Math.Max(0, modal.Width - 4), Math.Max(0, modal.Height - listStartRow - 1));
 }

@@ -266,12 +266,12 @@ public class RuleTests
     }
 
     [Fact]
-    public void Render_LabelWiderThanArea_FallsBackToPlainRule()
+    public void Render_LabelWiderThanArea_TruncatesInsteadOfDroppingIt()
     {
         var buffer = new CellBuffer(5, 1);
 
         new Rule("This label is way too long").Render(new Rect(0, 0, 5, 1), buffer);
 
-        Assert.Equal(new string('─', 5), RowText(buffer));
+        Assert.Equal("This…", RowText(buffer));
     }
 }
