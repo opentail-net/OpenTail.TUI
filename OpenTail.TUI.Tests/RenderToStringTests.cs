@@ -275,7 +275,8 @@ public class RenderToStringTests
         Assert.Contains("▶", rows[1], StringComparison.Ordinal);
         Assert.Contains("1.", rows[1], StringComparison.Ordinal);
         Assert.Contains("(active)", rows[1], StringComparison.Ordinal);
-        Assert.Equal(theme.Accent.WithBold(), buffer[6, 1].Style);
+        Assert.Equal(theme.Accent.WithBold(), buffer[1, 1].Style);
+        Assert.Equal(theme.Text.WithBold(), buffer[6, 1].Style);
     }
 
     [Fact]
@@ -381,7 +382,7 @@ public class RenderToStringTests
         Assert.StartsWith("You: Prompt", rows[0]);
         Assert.StartsWith("  one two", rows[1]);
         Assert.StartsWith("  three", rows[2]);
-        Assert.Equal(theme.Primary.WithBold(), buffer[0, 0].Style);
+        Assert.Equal(theme.Warning.WithBold(), buffer[0, 0].Style);
         Assert.Equal(theme.Text, buffer[2, 1].Style);
     }
 

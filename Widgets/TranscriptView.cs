@@ -19,7 +19,8 @@ public sealed class TranscriptView(
     IReadOnlyList<TranscriptEntry> entries,
     ViewportState state,
     Theme theme,
-    bool showScrollbar = true) : IWidget
+    bool showScrollbar = true,
+    double glowPhase = 0) : IWidget
 {
     public void Render(Rect area, CellBuffer buffer)
     {
@@ -38,7 +39,10 @@ public sealed class TranscriptView(
         for (var row = 0; row < visibleRows; row++)
         {
             var line = lines[offset + row];
-            buffer.SetText(area.X, area.Y + row, line.Text, line.Style, textWidth, TextOverflow.Ellipsis);
+            var style = line.Text == "  Thinking..."
+                ? VisualEffects.Glow(theme.Muted.Foreground ?? Color.Gray, theme.Primary.Foreground ?? Color.Blue, glowPhase, speed: 1.2).WithBold()
+                : line.Style;
+            buffer.SetText(area.X, area.Y + row, line.Text, style, textWidth, TextOverflow.Ellipsis);
         }
 
         if (showScrollbar && lines.Count > area.Height)
@@ -141,8 +145,8 @@ public sealed class TranscriptView(
 
     private static Style HeaderStyle(TranscriptRole role, Theme theme) => role switch
     {
-        TranscriptRole.User => theme.Primary.WithBold(),
-        TranscriptRole.Assistant => theme.Accent.WithBold(),
+        TranscriptRole.User => theme.Warning.WithBold(),
+        TranscriptRole.Assistant => theme.Warning.WithBold(),
         TranscriptRole.Tool => theme.Meta.WithBold(),
         TranscriptRole.Error => theme.Error.WithBold(),
         TranscriptRole.System => theme.Muted.WithBold(),
