@@ -17,18 +17,18 @@ public sealed record Theme(
     Style Highlight)
 {
     public static readonly Theme Dark = new(
-        Text: Style.Default.WithForeground(new Color(226, 232, 240)),
-        Meta: Style.Default.WithForeground(new Color(183, 200, 217)),
-        Muted: Style.Default.WithForeground(new Color(138, 161, 181)),
-        Primary: Style.Default.WithForeground(new Color(56, 189, 248)),
-        Accent: Style.Default.WithForeground(new Color(167, 139, 250)),
-        Success: Style.Default.WithForeground(new Color(74, 222, 128)),
-        Warning: Style.Default.WithForeground(new Color(250, 204, 21)),
-        Error: Style.Default.WithForeground(new Color(248, 113, 113)),
-        PanelBorder: Style.Default.WithForeground(new Color(71, 85, 105)),
-        ProgressTrack: Style.Default.WithForeground(new Color(51, 65, 85)),
-        ProgressFill: Style.Default.WithForeground(new Color(45, 212, 191)),
-        Highlight: Style.Default.WithForeground(new Color(15, 23, 42)).WithBackground(new Color(125, 211, 252)).WithBold());
+        Text:          Style.Default.WithForeground(new Color(242, 238, 230)),   // warm cream #F2EEE6
+        Meta:          Style.Default.WithForeground(new Color(183, 193, 205)),   // text_secondary #B7C1CD
+        Muted:         Style.Default.WithForeground(new Color(126, 141, 161)),   // text_muted #7E8DA1
+        Primary:       Style.Default.WithForeground(new Color(134, 175, 200)),   // technical_blue #86AFC8
+        Accent:        Style.Default.WithForeground(new Color(228, 106, 104)),   // brand_coral #E46A68
+        Success:       Style.Default.WithForeground(new Color(121, 179, 140)),   // sage #79B38C
+        Warning:       Style.Default.WithForeground(new Color(208, 181, 106)),   // warm amber #D0B56A
+        Error:         Style.Default.WithForeground(new Color(217, 122, 122)),   // soft error #D97A7A
+        PanelBorder:   Style.Default.WithForeground(new Color(34, 58, 85)),      // border #223A55
+        ProgressTrack: Style.Default.WithForeground(new Color(21, 40, 62)),      // progress_track #15283E
+        ProgressFill:  Style.Default.WithForeground(new Color(121, 179, 140)),   // sage fill
+        Highlight:     Style.Default.WithForeground(new Color(242, 238, 230)).WithBackground(new Color(19, 43, 73)).WithBold());
 
     /// <summary>Traffic-light coloring for a pass/fail ratio: all passed is <see cref="Success"/>,
     /// none passed is <see cref="Error"/>, anything in between is <see cref="Warning"/>, and no

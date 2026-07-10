@@ -18,9 +18,11 @@ public sealed class TuiApp
     private readonly CancellationTokenSource _cts = new();
 
     private CellBuffer? _lastPainted;
+    private readonly Color? _canvasBackground;
 
-    public TuiApp(IModel initialModel)
+    public TuiApp(IModel initialModel, Color? canvasBackground = null)
     {
+        _canvasBackground = canvasBackground;
         _channel = Channel.CreateUnbounded<IMsg>(new UnboundedChannelOptions
         {
             SingleReader = true,
@@ -106,6 +108,13 @@ public sealed class TuiApp
             return;
 
         var buffer = new CellBuffer(width, height);
+        if (_canvasBackground is { } canvas)
+        {
+            var canvasStyle = Style.Default.WithBackground(canvas);
+            for (var y = 0; y < height; y++)
+                for (var x = 0; x < width; x++)
+                    buffer[x, y] = new Cell(new Rune(' '), canvasStyle);
+        }
         _loop.View(new Rect(0, 0, width, height), buffer);
 
         var sizeChanged = _lastPainted is null || _lastPainted.Width != width || _lastPainted.Height != height;

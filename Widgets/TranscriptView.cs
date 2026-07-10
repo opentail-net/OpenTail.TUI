@@ -95,7 +95,7 @@ public sealed class TranscriptView(
             if (lines.Count > 0)
                 lines.Add(new TranscriptLine(string.Empty, theme.Text, null));
 
-            var header = entry.Title is null ? RoleLabel(entry.Role) : $"{RoleLabel(entry.Role)}: {entry.Title}";
+            var header = EntryHeader(entry);
             lines.Add(new TranscriptLine(header, HeaderStyle(entry.Role, theme), entryIndex));
 
             if (entry.Collapsed)
@@ -112,13 +112,28 @@ public sealed class TranscriptView(
         return lines;
     }
 
+    private static string EntryHeader(TranscriptEntry entry)
+    {
+        var roleLabel = RoleLabel(entry.Role);
+        if (string.IsNullOrWhiteSpace(entry.Title))
+            return roleLabel;
+
+        if (entry.Role == TranscriptRole.User &&
+            string.Equals(entry.Title, roleLabel, StringComparison.OrdinalIgnoreCase))
+        {
+            return roleLabel;
+        }
+
+        return $"{roleLabel}: {entry.Title}";
+    }
+
     private static string RoleLabel(TranscriptRole role) => role switch
     {
         TranscriptRole.Assistant => "Assistant",
         TranscriptRole.Tool => "Tool",
         TranscriptRole.Error => "Error",
         TranscriptRole.System => "System",
-        _ => "User",
+        _ => "You",
     };
 
     private static Style HeaderStyle(TranscriptRole role, Theme theme) => role switch

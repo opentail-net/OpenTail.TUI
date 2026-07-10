@@ -48,8 +48,8 @@ public sealed class CommandMenu(
     private void RenderItem(Rect area, CellBuffer buffer, int row, CommandMenuItem item, bool selected)
     {
         var markerStyle = selected ? theme.Accent.WithBold() : theme.Muted;
-        var labelStyle = selected ? theme.Accent.WithBold() : theme.Meta;
-        var shortcutStyle = selected ? theme.Warning.WithBold() : theme.Accent;
+        var labelStyle = selected ? theme.Text.WithBold() : theme.Meta;
+        var shortcutStyle = selected ? theme.Accent.WithBold() : theme.Primary;
 
         var markerText = selected ? marker : " ";
         buffer.SetText(area.X + 1, row, markerText, markerStyle, Math.Max(0, area.Width - 1));

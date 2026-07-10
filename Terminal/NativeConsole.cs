@@ -24,6 +24,7 @@ internal static partial class NativeConsole
     private const ushort KeyEventType = 1;
     private const ushort MouseEventType = 2;
 
+    private const uint MouseMoved   = 0x0001;
     private const uint MouseWheeled = 0x0004;
 
     private const uint FromLeft1stButtonPressed = 0x0001;
@@ -130,6 +131,14 @@ internal static partial class NativeConsole
                     return ReadResult.Actionable;
                 }
             }
+            else if (record.EventFlags == MouseMoved)
+            {
+                if ((record.ButtonState & FromLeft1stButtonPressed) != 0)
+                {
+                    evt = ConsoleInputEvent.FromMouse(record.MouseX, record.MouseY, Runtime.MouseButton.LeftDrag);
+                    return ReadResult.Actionable;
+                }
+            }
             else if (record.EventFlags == 0)
             {
                 if ((record.ButtonState & FromLeft1stButtonPressed) != 0)
@@ -143,6 +152,10 @@ internal static partial class NativeConsole
                     evt = ConsoleInputEvent.FromMouse(record.MouseX, record.MouseY, Runtime.MouseButton.Right);
                     return ReadResult.Actionable;
                 }
+
+                // ButtonState == 0: all buttons released
+                evt = ConsoleInputEvent.FromMouse(record.MouseX, record.MouseY, Runtime.MouseButton.LeftRelease);
+                return ReadResult.Actionable;
             }
         }
 
