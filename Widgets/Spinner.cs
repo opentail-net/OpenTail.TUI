@@ -9,7 +9,11 @@ public sealed class Spinner(int frame, Style style) : IWidget
         if (area.Width <= 0 || area.Height <= 0)
             return;
 
-        var glyph = Frames[((frame % Frames.Length) + Frames.Length) % Frames.Length];
-        buffer.SetCell(area.X, area.Y, new Rune(glyph), style);
+        buffer.SetCell(area.X, area.Y, new Rune(Glyph(frame)), style);
     }
+
+    /// <summary>The frame's glyph as a bare char, for splicing into interpolated text (status
+    /// lines, log entries) instead of a cell — the counterpart to <see cref="Render"/> for
+    /// call sites that aren't drawing into a <see cref="CellBuffer"/>.</summary>
+    public static char Glyph(int frame) => Frames[((frame % Frames.Length) + Frames.Length) % Frames.Length];
 }
