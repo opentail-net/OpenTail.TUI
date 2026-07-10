@@ -66,6 +66,44 @@ public static class TextWidth
         return sb.ToString() + ellipsis;
     }
 
+    /// <summary>Truncates from the START, keeping the tail and prefixing <paramref name="ellipsis"/>
+    /// if anything was cut — the counterpart to <see cref="Truncate"/> for "show me the end of this"
+    /// display (e.g. a workspace path where the deepest folder matters most). Measures and cuts by
+    /// display width, not <c>string.Length</c>/index slicing, so wide-rune text truncates to the
+    /// same visual width as plain ASCII instead of risking an out-of-range slice.</summary>
+    public static string TruncateStart(string text, int maxWidth, string ellipsis = "…")
+    {
+        text ??= string.Empty;
+        if (maxWidth <= 0)
+            return string.Empty;
+
+        if (MeasureText(text) <= maxWidth)
+            return text;
+
+        var ellipsisWidth = MeasureText(ellipsis);
+        if (ellipsisWidth >= maxWidth)
+            ellipsis = string.Empty;
+
+        var budget = maxWidth - MeasureText(ellipsis);
+        var runes = new List<Rune>();
+        foreach (var rune in text.EnumerateRunes())
+            runes.Add(rune);
+
+        var sb = new StringBuilder();
+        var width = 0;
+        for (var i = runes.Count - 1; i >= 0; i--)
+        {
+            var w = RuneWidth(runes[i]);
+            if (width + w > budget)
+                break;
+
+            sb.Insert(0, runes[i].ToString());
+            width += w;
+        }
+
+        return ellipsis + sb.ToString();
+    }
+
     private static bool IsWide(int codepoint) =>
         (codepoint >= 0x1100 && codepoint <= 0x115F) ||
         codepoint == 0x2329 || codepoint == 0x232A ||

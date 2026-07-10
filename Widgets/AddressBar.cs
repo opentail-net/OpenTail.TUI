@@ -1,10 +1,15 @@
 namespace OpenTail.TUI.Widgets;
 
+public enum AddressBarRegion { Brand, Box, Button }
+
 /// <summary>Browser-style single-line toolbar: a bold brand prefix, a bracketed path/text-input
-/// box that swaps between a live <see cref="TextInput"/> while focused and a right-truncated
-/// (ellipsis-on-the-left) display string while not, and a trailing icon button. The generic
-/// "address bar" shape any workspace/folder-picker toolbar wants — nothing here is specific to
-/// one app beyond the caller-supplied <paramref name="brand"/> string and styles.</summary>
+/// box that swaps between a live <see cref="TextInput"/> while focused and a display string
+/// (truncated from the start, so the deepest folder stays visible) while not, and a trailing
+/// icon button. The generic "address bar" shape any workspace/folder-picker toolbar wants —
+/// nothing here is specific to one app beyond the caller-supplied <paramref name="brand"/> string.
+/// Every style except <paramref name="buttonStyle"/> gets <paramref name="backgroundStyle"/>'s
+/// background composed in automatically, so callers pass one background instead of baking it
+/// into each segment by hand (a source of drift when a caller forgets one).</summary>
 public sealed class AddressBar(
     string brand,
     TextInputState input,
@@ -21,8 +26,8 @@ public sealed class AddressBar(
     Style buttonStyle,
     Style backgroundStyle) : IWidget
 {
-    private const int BoxPad = 4;    // "[ " + " ]"
-    private const int ButtonWidth = 7; // "  [x]  "
+    private const int BoxPad = 4;      // "[ " + " ]"
+    private const int ButtonPad = 2;   // "  " gap before the button
 
     public void Render(Rect area, CellBuffer buffer)
     {
@@ -31,16 +36,18 @@ public sealed class AddressBar(
 
         buffer.SetText(area.X, area.Y, new string(' ', area.Width), backgroundStyle, area.Width);
 
-        var brandTextWidth = TextWidth.MeasureText(brand);
+        var bg = backgroundStyle.Background;
+        Style Tinted(Style style) => bg is { } b && style.Background is null ? style.WithBackground(b) : style;
+
+        var (brandWidth, inputWidth) = ComputeWidths(area.Width, brand);
         var x = area.X;
-        buffer.SetText(x, area.Y, brand, brandStyle, brandTextWidth);
+        var brandTextWidth = brandWidth - 5;
+        buffer.SetText(x, area.Y, brand, Tinted(brandStyle), brandTextWidth);
         x += brandTextWidth;
-        buffer.SetText(x, area.Y, "  ·  ", separatorStyle, 5);
+        buffer.SetText(x, area.Y, "  ·  ", Tinted(separatorStyle), 5);
         x += 5;
 
-        var brandWidth = brandTextWidth + 5;
-        var inputWidth = Math.Max(4, area.Width - brandWidth - BoxPad - ButtonWidth);
-        var boxBorderStyle = focused ? focusedBoxStyle : boxStyle;
+        var boxBorderStyle = Tinted(focused ? focusedBoxStyle : boxStyle);
         buffer.SetText(x, area.Y, "[ ", boxBorderStyle, 2);
         x += 2;
 
@@ -48,25 +55,51 @@ public sealed class AddressBar(
         if (focused)
         {
             var cursorOn = (cursorBlinkFrame / 4) % 2 == 0;
-            var cursorStyle = cursorOn ? inputCursorStyle : inputTextStyle;
-            new TextInput(input, inputTextStyle, cursorStyle).Render(inputRect, buffer);
+            var cursorStyle = Tinted(cursorOn ? inputCursorStyle : inputTextStyle);
+            new TextInput(input, Tinted(inputTextStyle), cursorStyle).Render(inputRect, buffer);
         }
         else
         {
-            // Show right-aligned path so the deepest folder is always visible
-            var pathText = input.Value;
-            var measured = TextWidth.MeasureText(pathText);
-            if (measured > inputWidth)
-                pathText = "…" + pathText[^(inputWidth - 1)..];
-            buffer.SetText(x, area.Y, pathText, pathStyle, inputWidth);
+            // Left-truncate so the deepest folder (the most useful part) stays visible.
+            var pathText = TextWidth.TruncateStart(input.Value, inputWidth);
+            buffer.SetText(x, area.Y, pathText, Tinted(pathStyle), inputWidth);
         }
         x += inputWidth;
 
         buffer.SetText(x, area.Y, " ]", boxBorderStyle, 2);
         x += 2;
 
-        buffer.SetText(x, area.Y, "  ", backgroundStyle, 2);
-        x += 2;
-        buffer.SetText(x, area.Y, $"[{buttonGlyph}]", buttonStyle, buttonGlyph.Length + 2);
+        buffer.SetText(x, area.Y, "  ", backgroundStyle, ButtonPad);
+        x += ButtonPad;
+        buffer.SetText(x, area.Y, $"[{buttonGlyph}]", buttonStyle, TextWidth.MeasureText(buttonGlyph) + 2);
+    }
+
+    /// <summary>Which region of the bar a click at <paramref name="mouseX"/> lands in, or null if
+    /// outside the bar entirely. Shares <see cref="ComputeWidths"/> with <see cref="Render"/> so a
+    /// caller's click handling can never drift from what's actually drawn.</summary>
+    public static AddressBarRegion? HitTest(Rect area, string brand, string buttonGlyph, int mouseX)
+    {
+        if (mouseX < area.X || mouseX >= area.Right)
+            return null;
+
+        var (brandWidth, inputWidth) = ComputeWidths(area.Width, brand);
+        var boxStart = area.X + brandWidth;
+        var boxEnd = boxStart + BoxPad + inputWidth;
+        var buttonStart = boxEnd + ButtonPad;
+        var buttonEnd = buttonStart + TextWidth.MeasureText(buttonGlyph) + 2;
+
+        if (mouseX >= buttonStart && mouseX < buttonEnd)
+            return AddressBarRegion.Button;
+        if (mouseX >= boxStart && mouseX < boxEnd)
+            return AddressBarRegion.Box;
+        return AddressBarRegion.Brand;
+    }
+
+    private static (int BrandWidth, int InputWidth) ComputeWidths(int areaWidth, string brand)
+    {
+        var brandWidth = TextWidth.MeasureText(brand) + 5; // brand + "  ·  "
+        var buttonWidth = ButtonPad + 3; // "  " + "[x]" (assumes a 1-column glyph, same as Render's default budget)
+        var inputWidth = Math.Max(4, areaWidth - brandWidth - BoxPad - buttonWidth);
+        return (brandWidth, inputWidth);
     }
 }
