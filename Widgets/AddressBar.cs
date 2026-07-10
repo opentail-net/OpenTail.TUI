@@ -26,8 +26,8 @@ public sealed class AddressBar(
     Style buttonStyle,
     Style backgroundStyle) : IWidget
 {
-    private const int BoxPad = 4;      // "[ " + " ]"
-    private const int ButtonPad = 2;   // "  " gap before the button
+    private const int BoxPad = 4;    // "[ " + " ]"
+    private const int ButtonGap = 2; // "  " before AND after the button
 
     public void Render(Rect area, CellBuffer buffer)
     {
@@ -39,7 +39,7 @@ public sealed class AddressBar(
         var bg = backgroundStyle.Background;
         Style Tinted(Style style) => bg is { } b && style.Background is null ? style.WithBackground(b) : style;
 
-        var (brandWidth, inputWidth) = ComputeWidths(area.Width, brand);
+        var (brandWidth, inputWidth) = ComputeWidths(area.Width, brand, buttonGlyph);
         var x = area.X;
         var brandTextWidth = brandWidth - 5;
         buffer.SetText(x, area.Y, brand, Tinted(brandStyle), brandTextWidth);
@@ -69,8 +69,8 @@ public sealed class AddressBar(
         buffer.SetText(x, area.Y, " ]", boxBorderStyle, 2);
         x += 2;
 
-        buffer.SetText(x, area.Y, "  ", backgroundStyle, ButtonPad);
-        x += ButtonPad;
+        buffer.SetText(x, area.Y, "  ", backgroundStyle, ButtonGap);
+        x += ButtonGap;
         buffer.SetText(x, area.Y, $"[{buttonGlyph}]", buttonStyle, TextWidth.MeasureText(buttonGlyph) + 2);
     }
 
@@ -82,10 +82,10 @@ public sealed class AddressBar(
         if (mouseX < area.X || mouseX >= area.Right)
             return null;
 
-        var (brandWidth, inputWidth) = ComputeWidths(area.Width, brand);
+        var (brandWidth, inputWidth) = ComputeWidths(area.Width, brand, buttonGlyph);
         var boxStart = area.X + brandWidth;
         var boxEnd = boxStart + BoxPad + inputWidth;
-        var buttonStart = boxEnd + ButtonPad;
+        var buttonStart = boxEnd + ButtonGap;
         var buttonEnd = buttonStart + TextWidth.MeasureText(buttonGlyph) + 2;
 
         if (mouseX >= buttonStart && mouseX < buttonEnd)
@@ -95,10 +95,10 @@ public sealed class AddressBar(
         return AddressBarRegion.Brand;
     }
 
-    private static (int BrandWidth, int InputWidth) ComputeWidths(int areaWidth, string brand)
+    private static (int BrandWidth, int InputWidth) ComputeWidths(int areaWidth, string brand, string buttonGlyph)
     {
         var brandWidth = TextWidth.MeasureText(brand) + 5; // brand + "  ·  "
-        var buttonWidth = ButtonPad + 3; // "  " + "[x]" (assumes a 1-column glyph, same as Render's default budget)
+        var buttonWidth = ButtonGap + TextWidth.MeasureText(buttonGlyph) + 2 + ButtonGap; // "  " + "[glyph]" + "  "
         var inputWidth = Math.Max(4, areaWidth - brandWidth - BoxPad - buttonWidth);
         return (brandWidth, inputWidth);
     }
