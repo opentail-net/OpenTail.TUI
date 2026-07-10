@@ -378,11 +378,28 @@ public class RenderToStringTests
             .Render(new Rect(0, 0, 12, 5), buffer);
 
         var rows = ToRows(buffer);
-        Assert.StartsWith("User: Prompt", rows[0]);
+        Assert.StartsWith("You: Prompt", rows[0]);
         Assert.StartsWith("  one two", rows[1]);
         Assert.StartsWith("  three", rows[2]);
         Assert.Equal(theme.Primary.WithBold(), buffer[0, 0].Style);
         Assert.Equal(theme.Text, buffer[2, 1].Style);
+    }
+
+    [Fact]
+    public void TranscriptView_RendersAssistantTitleWithoutRolePrefix()
+    {
+        var buffer = new CellBuffer(20, 3);
+
+        new TranscriptView(
+            [new TranscriptEntry(TranscriptRole.Assistant, "streamed answer", "qwen3-coder")],
+            ViewportState.Top,
+            Theme.Dark,
+            showScrollbar: false)
+            .Render(new Rect(0, 0, 20, 3), buffer);
+
+        var rows = ToRows(buffer);
+        Assert.StartsWith("qwen3-coder", rows[0]);
+        Assert.False(rows[0].StartsWith("Assistant:", StringComparison.Ordinal));
     }
 
     [Fact]

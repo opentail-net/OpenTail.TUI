@@ -124,6 +124,9 @@ public sealed class TranscriptView(
             return roleLabel;
         }
 
+        if (entry.Role == TranscriptRole.Assistant)
+            return entry.Title;
+
         return $"{roleLabel}: {entry.Title}";
     }
 
