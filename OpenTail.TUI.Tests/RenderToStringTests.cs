@@ -422,6 +422,27 @@ public class RenderToStringTests
     }
 
     [Fact]
+    public void TranscriptView_RendersOptionalDisclosureControls()
+    {
+        var buffer = new CellBuffer(24, 5);
+
+        new TranscriptView(
+            [
+                new TranscriptEntry(TranscriptRole.User, "visible input", "You"),
+                new TranscriptEntry(TranscriptRole.Tool, "hidden output", "Shell", Collapsed: true)
+            ],
+            ViewportState.Top,
+            Theme.Dark,
+            showScrollbar: false,
+            showDisclosureControls: true)
+            .Render(new Rect(0, 0, 24, 5), buffer);
+
+        var rows = ToRows(buffer);
+        Assert.StartsWith("▾ You", rows[0]);
+        Assert.StartsWith("▸ Tool: Shell", rows[3]);
+    }
+
+    [Fact]
     public void TranscriptView_MeasuresWrappedHeightAndDrawsScrollbarWhenOverflowing()
     {
         var entries = new[]

@@ -20,7 +20,8 @@ public sealed class TranscriptView(
     ViewportState state,
     Theme theme,
     bool showScrollbar = true,
-    double glowPhase = 0) : IWidget
+    double glowPhase = 0,
+    bool showDisclosureControls = false) : IWidget
 {
     public void Render(Rect area, CellBuffer buffer)
     {
@@ -31,7 +32,7 @@ public sealed class TranscriptView(
         if (textWidth <= 0)
             return;
 
-        var lines = BuildLines(entries, textWidth, theme);
+        var lines = BuildLines(entries, textWidth, theme, showDisclosureControls);
         var maxOffset = Math.Max(0, lines.Count - area.Height);
         var offset = Math.Clamp(state.Offset, 0, maxOffset);
         var visibleRows = Math.Min(area.Height, lines.Count - offset);
@@ -52,13 +53,17 @@ public sealed class TranscriptView(
         }
     }
 
-    public static int MeasureHeight(IReadOnlyList<TranscriptEntry> entries, int width, bool showScrollbar = true)
+    public static int MeasureHeight(
+        IReadOnlyList<TranscriptEntry> entries,
+        int width,
+        bool showScrollbar = true,
+        bool showDisclosureControls = false)
     {
         var textWidth = showScrollbar ? width - 1 : width;
         if (textWidth <= 0 || entries.Count == 0)
             return 0;
 
-        return BuildLines(entries, textWidth, Theme.Dark).Count;
+        return BuildLines(entries, textWidth, Theme.Dark, showDisclosureControls).Count;
     }
 
     public static int? HitTest(
@@ -67,7 +72,8 @@ public sealed class TranscriptView(
         ViewportState state,
         int clickX,
         int clickY,
-        bool showScrollbar = true)
+        bool showScrollbar = true,
+        bool showDisclosureControls = false)
     {
         if (area.Width <= 0 || area.Height <= 0 || entries.Count == 0)
             return null;
@@ -81,14 +87,18 @@ public sealed class TranscriptView(
         if (showScrollbar && clickX == area.Right - 1)
             return null;
 
-        var lines = BuildLines(entries, textWidth, Theme.Dark);
+        var lines = BuildLines(entries, textWidth, Theme.Dark, showDisclosureControls);
         var maxOffset = Math.Max(0, lines.Count - area.Height);
         var offset = Math.Clamp(state.Offset, 0, maxOffset);
         var lineIndex = offset + (clickY - area.Y);
         return lineIndex >= 0 && lineIndex < lines.Count ? lines[lineIndex].EntryIndex : null;
     }
 
-    private static IReadOnlyList<TranscriptLine> BuildLines(IReadOnlyList<TranscriptEntry> entries, int width, Theme theme)
+    private static IReadOnlyList<TranscriptLine> BuildLines(
+        IReadOnlyList<TranscriptEntry> entries,
+        int width,
+        Theme theme,
+        bool showDisclosureControls)
     {
         var lines = new List<TranscriptLine>();
         var bodyWidth = Math.Max(0, width - 2);
@@ -99,7 +109,7 @@ public sealed class TranscriptView(
             if (lines.Count > 0)
                 lines.Add(new TranscriptLine(string.Empty, theme.Text, null));
 
-            var header = EntryHeader(entry);
+            var header = EntryHeader(entry, showDisclosureControls);
             lines.Add(new TranscriptLine(header, HeaderStyle(entry.Role, theme), entryIndex));
 
             if (entry.Collapsed)
@@ -116,22 +126,26 @@ public sealed class TranscriptView(
         return lines;
     }
 
-    private static string EntryHeader(TranscriptEntry entry)
+    private static string EntryHeader(TranscriptEntry entry, bool showDisclosureControls)
     {
         var roleLabel = RoleLabel(entry.Role);
+        var disclosure = showDisclosureControls
+            ? entry.Collapsed ? "▸ " : "▾ "
+            : "";
+
         if (string.IsNullOrWhiteSpace(entry.Title))
-            return roleLabel;
+            return disclosure + roleLabel;
 
         if (entry.Role == TranscriptRole.User &&
             string.Equals(entry.Title, roleLabel, StringComparison.OrdinalIgnoreCase))
         {
-            return roleLabel;
+            return disclosure + roleLabel;
         }
 
         if (entry.Role == TranscriptRole.Assistant)
-            return entry.Title;
+            return disclosure + entry.Title;
 
-        return $"{roleLabel}: {entry.Title}";
+        return $"{disclosure}{roleLabel}: {entry.Title}";
     }
 
     private static string RoleLabel(TranscriptRole role) => role switch
