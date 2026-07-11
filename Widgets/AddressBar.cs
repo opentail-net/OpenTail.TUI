@@ -86,7 +86,7 @@ public sealed class AddressBar(
         var boxStart = area.X + brandWidth;
         var boxEnd = boxStart + BoxPad + inputWidth;
         var buttonStart = boxEnd + ButtonGap;
-        var buttonEnd = buttonStart + TextWidth.MeasureText(buttonGlyph) + 2;
+        var buttonEnd = buttonStart + TextWidth.MeasureText(buttonGlyph) + 2 + ButtonGap;
 
         if (mouseX >= buttonStart && mouseX < buttonEnd)
             return AddressBarRegion.Button;

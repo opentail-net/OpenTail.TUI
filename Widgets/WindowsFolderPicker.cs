@@ -45,7 +45,7 @@ public static class WindowsFolderPicker
                 }
             }
 
-            int hr = dialog.Show(IntPtr.Zero);
+            int hr = dialog.Show(GetConsoleWindow());
             if (hr != 0)
                 return null; // user cancelled
 
@@ -58,6 +58,9 @@ public static class WindowsFolderPicker
             return null;
         }
     }
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetConsoleWindow();
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
     private static extern int SHCreateItemFromParsingName(
