@@ -466,6 +466,30 @@ public class RenderToStringTests
     }
 
     [Fact]
+    public void TranscriptView_TimelineSuppressesGenericHumanAndAssistantOperationLabels()
+    {
+        var buffer = new CellBuffer(48, 5);
+
+        new TranscriptView(
+            [
+                new TranscriptEntry(TranscriptRole.User, "hello", "You"),
+                new TranscriptEntry(TranscriptRole.Assistant, "hello back", "qwen3-coder:30b")
+            ],
+            ViewportState.Top,
+            Theme.Dark,
+            showScrollbar: false,
+            showDisclosureControls: true,
+            timelineStyle: true)
+            .Render(new Rect(0, 0, 48, 5), buffer);
+
+        var rows = ToRows(buffer);
+        Assert.StartsWith("▾ ● YOU: hello", rows[0]);
+        Assert.DoesNotContain("Prompt", rows[0], StringComparison.OrdinalIgnoreCase);
+        Assert.StartsWith("▾ ◆ qwen3-coder:30b: hello back", rows[3]);
+        Assert.DoesNotContain("ASSISTANT", rows[3], StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void TranscriptView_MeasuresWrappedHeightAndDrawsScrollbarWhenOverflowing()
     {
         var entries = new[]

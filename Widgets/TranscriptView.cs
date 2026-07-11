@@ -162,6 +162,24 @@ public sealed class TranscriptView(
         var icon = RoleIcon(entry.Role);
         var operation = TimelineOperation(entry);
         var detail = BuildCollapsedPreview(entry.Text, maxWidth: 120);
+
+        // Human/model transcript rows are already self-evident. Do not bring back generic
+        // operation labels like "Prompt:" or "ASSISTANT:" here; they add noise without helping.
+        if (entry.Role == TranscriptRole.User)
+        {
+            return string.IsNullOrWhiteSpace(detail) || detail == "..."
+                ? $"{disclosure}{icon} YOU"
+                : $"{disclosure}{icon} YOU: {detail}";
+        }
+
+        if (entry.Role == TranscriptRole.Assistant)
+        {
+            var model = string.IsNullOrWhiteSpace(entry.Title) ? "Assistant" : entry.Title;
+            return string.IsNullOrWhiteSpace(detail) || detail == "..."
+                ? $"{disclosure}{icon} {model}"
+                : $"{disclosure}{icon} {model}: {detail}";
+        }
+
         return string.IsNullOrWhiteSpace(detail) || detail == "..."
             ? $"{disclosure}{icon} {role}: {operation}"
             : $"{disclosure}{icon} {role}: {operation}: {detail}";
