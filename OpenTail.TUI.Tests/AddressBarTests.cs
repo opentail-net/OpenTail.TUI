@@ -7,7 +7,7 @@ public sealed class AddressBarTests
     {
         var area = new Rect(0, 0, 80, 1);
         var brand = "FlightDeck";
-        var glyph = "⊞";
+        var glyph = "📂";
 
         var brandWidth = TextWidth.MeasureText(brand) + 5;
         var boxPad = 4;

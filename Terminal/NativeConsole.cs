@@ -25,6 +25,7 @@ internal static partial class NativeConsole
     private const ushort MouseEventType = 2;
 
     private const uint MouseMoved   = 0x0001;
+    private const uint DoubleClick  = 0x0002;
     private const uint MouseWheeled = 0x0004;
 
     private const uint FromLeft1stButtonPressed = 0x0001;
@@ -136,6 +137,14 @@ internal static partial class NativeConsole
                 if ((record.ButtonState & FromLeft1stButtonPressed) != 0)
                 {
                     evt = ConsoleInputEvent.FromMouse(record.MouseX, record.MouseY, Runtime.MouseButton.LeftDrag);
+                    return ReadResult.Actionable;
+                }
+            }
+            else if (record.EventFlags == DoubleClick)
+            {
+                if ((record.ButtonState & FromLeft1stButtonPressed) != 0)
+                {
+                    evt = ConsoleInputEvent.FromMouse(record.MouseX, record.MouseY, Runtime.MouseButton.LeftDouble);
                     return ReadResult.Actionable;
                 }
             }

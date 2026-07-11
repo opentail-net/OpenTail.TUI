@@ -443,6 +443,29 @@ public class RenderToStringTests
     }
 
     [Fact]
+    public void TranscriptView_RendersTimelineRows()
+    {
+        var buffer = new CellBuffer(32, 6);
+
+        new TranscriptView(
+            [
+                new TranscriptEntry(TranscriptRole.System, "Task finished.", "Complete"),
+                new TranscriptEntry(TranscriptRole.Tool, "full diagnostic output", "compile_check", Collapsed: true)
+            ],
+            ViewportState.Top,
+            Theme.Dark,
+            showScrollbar: false,
+            showDisclosureControls: true,
+            timelineStyle: true)
+            .Render(new Rect(0, 0, 32, 6), buffer);
+
+        var rows = ToRows(buffer);
+        Assert.StartsWith("▾ ✓ SYSTEM: Complete: Task", rows[0]);
+        Assert.StartsWith("▸ ▣ TOOL: compile_check: full", rows[3]);
+        Assert.DoesNotContain("full diagnostic", rows[4], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TranscriptView_MeasuresWrappedHeightAndDrawsScrollbarWhenOverflowing()
     {
         var entries = new[]

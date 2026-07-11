@@ -21,7 +21,8 @@ public sealed class TranscriptView(
     Theme theme,
     bool showScrollbar = true,
     double glowPhase = 0,
-    bool showDisclosureControls = false) : IWidget
+    bool showDisclosureControls = false,
+    bool timelineStyle = false) : IWidget
 {
     public void Render(Rect area, CellBuffer buffer)
     {
@@ -32,7 +33,7 @@ public sealed class TranscriptView(
         if (textWidth <= 0)
             return;
 
-        var lines = BuildLines(entries, textWidth, theme, showDisclosureControls);
+        var lines = BuildLines(entries, textWidth, theme, showDisclosureControls, timelineStyle);
         var maxOffset = Math.Max(0, lines.Count - area.Height);
         var offset = Math.Clamp(state.Offset, 0, maxOffset);
         var visibleRows = Math.Min(area.Height, lines.Count - offset);
@@ -57,13 +58,14 @@ public sealed class TranscriptView(
         IReadOnlyList<TranscriptEntry> entries,
         int width,
         bool showScrollbar = true,
-        bool showDisclosureControls = false)
+        bool showDisclosureControls = false,
+        bool timelineStyle = false)
     {
         var textWidth = showScrollbar ? width - 1 : width;
         if (textWidth <= 0 || entries.Count == 0)
             return 0;
 
-        return BuildLines(entries, textWidth, Theme.Dark, showDisclosureControls).Count;
+        return BuildLines(entries, textWidth, Theme.Dark, showDisclosureControls, timelineStyle).Count;
     }
 
     public static int? HitTest(
@@ -73,7 +75,8 @@ public sealed class TranscriptView(
         int clickX,
         int clickY,
         bool showScrollbar = true,
-        bool showDisclosureControls = false)
+        bool showDisclosureControls = false,
+        bool timelineStyle = false)
     {
         if (area.Width <= 0 || area.Height <= 0 || entries.Count == 0)
             return null;
@@ -87,7 +90,7 @@ public sealed class TranscriptView(
         if (showScrollbar && clickX == area.Right - 1)
             return null;
 
-        var lines = BuildLines(entries, textWidth, Theme.Dark, showDisclosureControls);
+        var lines = BuildLines(entries, textWidth, Theme.Dark, showDisclosureControls, timelineStyle);
         var maxOffset = Math.Max(0, lines.Count - area.Height);
         var offset = Math.Clamp(state.Offset, 0, maxOffset);
         var lineIndex = offset + (clickY - area.Y);
@@ -98,32 +101,88 @@ public sealed class TranscriptView(
         IReadOnlyList<TranscriptEntry> entries,
         int width,
         Theme theme,
-        bool showDisclosureControls)
+        bool showDisclosureControls,
+        bool timelineStyle)
     {
         var lines = new List<TranscriptLine>();
-        var bodyWidth = Math.Max(0, width - 2);
+        var bodyIndent = timelineStyle ? "   " : "  ";
+        var bodyWidth = Math.Max(0, width - TextWidth.MeasureText(bodyIndent));
 
         for (var entryIndex = 0; entryIndex < entries.Count; entryIndex++)
         {
             var entry = entries[entryIndex];
             if (lines.Count > 0)
-                lines.Add(new TranscriptLine(string.Empty, theme.Text, null));
+            {
+                if (timelineStyle)
+                    lines.Add(new TranscriptLine(new string('─', Math.Max(0, width - 1)), theme.PanelBorder, null));
+                else
+                    lines.Add(new TranscriptLine(string.Empty, theme.Text, null));
+            }
 
-            var header = EntryHeader(entry, showDisclosureControls);
+            var header = timelineStyle
+                ? TimelineHeader(entry, showDisclosureControls)
+                : EntryHeader(entry, showDisclosureControls);
             lines.Add(new TranscriptLine(header, HeaderStyle(entry.Role, theme), entryIndex));
 
             if (entry.Collapsed)
             {
-                lines.Add(new TranscriptLine("  ...", theme.Muted, entryIndex));
+                if (!timelineStyle)
+                    lines.Add(new TranscriptLine(bodyIndent + "...", theme.Muted, entryIndex));
                 continue;
             }
 
             var wrapped = new TextBudget(bodyWidth, 1).WrapWordsToWidth(entry.Text);
             foreach (var bodyLine in wrapped)
-                lines.Add(new TranscriptLine("  " + bodyLine, BodyStyle(entry.Role, theme), entryIndex));
+                lines.Add(new TranscriptLine(bodyIndent + bodyLine, BodyStyle(entry.Role, theme), entryIndex));
         }
 
         return lines;
+    }
+
+    private static string BuildCollapsedPreview(string text, int maxWidth)
+    {
+        var firstLine = text.Replace("\r\n", "\n").Replace('\r', '\n')
+            .Split('\n')
+            .FirstOrDefault(static line => !string.IsNullOrWhiteSpace(line))
+            ?.Trim();
+
+        if (string.IsNullOrWhiteSpace(firstLine))
+            return "...";
+
+        return TextWidth.Truncate(firstLine, Math.Max(3, maxWidth), "...");
+    }
+
+    private static string TimelineHeader(TranscriptEntry entry, bool showDisclosureControls)
+    {
+        var disclosure = showDisclosureControls
+            ? entry.Collapsed ? "▸ " : "▾ "
+            : "";
+
+        var role = RoleLabel(entry.Role).ToUpperInvariant();
+        var icon = RoleIcon(entry.Role);
+        var operation = TimelineOperation(entry);
+        var detail = BuildCollapsedPreview(entry.Text, maxWidth: 120);
+        return string.IsNullOrWhiteSpace(detail) || detail == "..."
+            ? $"{disclosure}{icon} {role}: {operation}"
+            : $"{disclosure}{icon} {role}: {operation}: {detail}";
+    }
+
+    private static string TimelineOperation(TranscriptEntry entry)
+    {
+        if (entry.Role == TranscriptRole.User)
+            return "Prompt";
+
+        if (!string.IsNullOrWhiteSpace(entry.Title))
+            return entry.Title;
+
+        return entry.Role switch
+        {
+            TranscriptRole.Assistant => "Response",
+            TranscriptRole.Tool => "Result",
+            TranscriptRole.Error => "Error",
+            TranscriptRole.System => "Event",
+            _ => "Message"
+        };
     }
 
     private static string EntryHeader(TranscriptEntry entry, bool showDisclosureControls)
@@ -155,6 +214,15 @@ public sealed class TranscriptView(
         TranscriptRole.Error => "Error",
         TranscriptRole.System => "System",
         _ => "You",
+    };
+
+    private static string RoleIcon(TranscriptRole role) => role switch
+    {
+        TranscriptRole.Assistant => "◆",
+        TranscriptRole.Tool => "▣",
+        TranscriptRole.Error => "⚠",
+        TranscriptRole.System => "✓",
+        _ => "●",
     };
 
     private static Style HeaderStyle(TranscriptRole role, Theme theme) => role switch

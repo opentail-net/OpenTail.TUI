@@ -9,6 +9,7 @@ public sealed record KeyMsg(ConsoleKey Key, char Char, bool Shift, bool Alt, boo
 public enum MouseButton
 {
     Left,
+    LeftDouble,
     LeftDrag,
     LeftRelease,
     Right,

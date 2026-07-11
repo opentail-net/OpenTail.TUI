@@ -33,6 +33,7 @@ public static class WindowsFolderPicker
             var dialog = (IFileOpenDialog)new FileOpenDialogCoClass();
             dialog.SetOptions(FOS.FOS_PICKFOLDERS | FOS.FOS_FORCEFILESYSTEM | FOS.FOS_PATHMUSTEXIST);
             dialog.SetTitle("Select Workspace Folder");
+            dialog.SetOkButtonLabel("Use this folder");
 
             if (!string.IsNullOrEmpty(initialPath) && Directory.Exists(initialPath))
             {
@@ -45,7 +46,7 @@ public static class WindowsFolderPicker
                 }
             }
 
-            int hr = dialog.Show(GetConsoleWindow());
+            int hr = dialog.Show(GetDialogOwnerWindow());
             if (hr != 0)
                 return null; // user cancelled
 
@@ -61,6 +62,26 @@ public static class WindowsFolderPicker
 
     [DllImport("kernel32.dll")]
     private static extern IntPtr GetConsoleWindow();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindow(IntPtr hWnd);
+
+    private static IntPtr GetDialogOwnerWindow()
+    {
+        // Windows Terminal/ConPTY often has a hidden console host; owning the dialog with the
+        // foreground terminal window keeps the picker visible and modal to what the user clicked.
+        var foreground = GetForegroundWindow();
+        if (foreground != IntPtr.Zero && IsWindow(foreground))
+            return foreground;
+
+        var console = GetConsoleWindow();
+        return console != IntPtr.Zero && IsWindow(console)
+            ? console
+            : IntPtr.Zero;
+    }
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
     private static extern int SHCreateItemFromParsingName(

@@ -66,4 +66,13 @@ public class RowClickTests
     {
         Assert.Equal(expected, RowClick.IsActivate(clicked, selected));
     }
+
+    [Theory]
+    [InlineData(MouseButton.Left, 3, 4, false)]
+    [InlineData(MouseButton.Left, 3, 3, true)]
+    [InlineData(MouseButton.LeftDouble, 3, 4, true)]
+    public void IsActivate_WithMouseButton_TreatsDoubleClickAsActivation(MouseButton button, int clicked, int selected, bool expected)
+    {
+        Assert.Equal(expected, RowClick.IsActivate(clicked, selected, button));
+    }
 }
