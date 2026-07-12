@@ -1,0 +1,85 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using OpenTail.TUI.Core;
+
+namespace OpenTail.TUI.Runtime;
+
+/// <summary>
+/// A message wrapper that routes an inner message back to the specific <see cref="SubModel{TModel}"/> that spawned it.
+/// </summary>
+public sealed record SubModelMsg(object Source, IMsg Inner) : IMsg;
+
+/// <summary>
+/// Embeds a child <see cref="IModel"/> (an "iframe") inside a parent <see cref="IModel"/>.
+/// Manages coordinate bounds, focus routing, and command wrapping so that the child can
+/// safely emit commands and receive the results without leaking to the parent.
+/// </summary>
+public sealed class SubModel<TModel> where TModel : IModel
+{
+    public TModel Model { get; private set; }
+    
+    /// <summary>
+    /// If true, keyboard events (KeyMsg) will be routed to the child model.
+    /// </summary>
+    public bool HasFocus { get; set; }
+    
+    public Rect LastArea { get; private set; }
+
+    public SubModel(TModel initial)
+    {
+        Model = initial;
+    }
+
+    public Cmd? Init() => MapCmd(Model.Init());
+
+    public Cmd? Update(IMsg msg)
+    {
+        // 1. Routed async command results
+        if (msg is SubModelMsg subMsg && subMsg.Source == this)
+        {
+            return ApplyUpdate(subMsg.Inner);
+        }
+
+        // 2. Mouse events (route based on coordinates)
+        if (msg is MouseMsg mouse && Contains(LastArea, mouse.X, mouse.Y))
+        {
+            return ApplyUpdate(mouse);
+        }
+
+        // 3. Keyboard events (route based on focus)
+        if (HasFocus && msg is KeyMsg key)
+        {
+            return ApplyUpdate(key);
+        }
+
+        return null;
+    }
+
+    private Cmd? ApplyUpdate(IMsg msg)
+    {
+        var (newModel, cmd) = Model.Update(msg);
+        Model = (TModel)newModel;
+        return MapCmd(cmd);
+    }
+
+    public void View(Rect area, CellBuffer buffer)
+    {
+        LastArea = area;
+        Model.View(area, buffer);
+    }
+
+    private Cmd? MapCmd(Cmd? cmd)
+    {
+        if (cmd == null) return null;
+        return async ct =>
+        {
+            var result = await cmd(ct).ConfigureAwait(false);
+            if (result == null) return null;
+            return new SubModelMsg(this, result);
+        };
+    }
+    
+    private static bool Contains(Rect r, int x, int y) 
+        => x >= r.X && x < r.Right && y >= r.Y && y < r.Bottom;
+}
