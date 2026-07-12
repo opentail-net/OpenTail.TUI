@@ -23,6 +23,19 @@ public sealed class ImageWidget : IWidget
     /// dependency-free. Any image editor can save/convert to BMP (MS Paint's default format).</summary>
     public static ImageWidget FromBmpFile(string path) => new(DecodeBmp(File.ReadAllBytes(path)));
 
+    /// <summary>Decodes a BMP file and downsamples it to fit inside the requested pixel bounds,
+    /// preserving aspect ratio. <see cref="Render"/> intentionally crops rather than scales so its
+    /// per-frame work stays tiny; callers that want a large asset as a small terminal mark should
+    /// resize once at load time through this helper.</summary>
+    public static ImageWidget FromBmpFileFit(string path, int maxPixelWidth, int maxPixelHeight)
+    {
+        if (maxPixelWidth <= 0 || maxPixelHeight <= 0)
+            return new ImageWidget(new Color[0, 0]);
+
+        var pixels = DecodeBmp(File.ReadAllBytes(path));
+        return new ImageWidget(FitPixels(pixels, maxPixelWidth, maxPixelHeight));
+    }
+
     private static Color[,] DecodeBmp(byte[] data)
     {
         const int FileHeaderSize = 14;
@@ -70,6 +83,34 @@ public sealed class ImageWidget : IWidget
         }
 
         return pixels;
+    }
+
+    private static Color[,] FitPixels(Color[,] source, int maxWidth, int maxHeight)
+    {
+        var sourceWidth = source.GetLength(0);
+        var sourceHeight = source.GetLength(1);
+        if (sourceWidth <= 0 || sourceHeight <= 0)
+            return new Color[0, 0];
+
+        var scale = Math.Min(maxWidth / (double)sourceWidth, maxHeight / (double)sourceHeight);
+        if (scale >= 1.0)
+            return source;
+
+        var width = Math.Max(1, (int)Math.Round(sourceWidth * scale));
+        var height = Math.Max(1, (int)Math.Round(sourceHeight * scale));
+        var resized = new Color[width, height];
+
+        for (var y = 0; y < height; y++)
+        {
+            var sourceY = Math.Min(sourceHeight - 1, (int)Math.Floor(y / scale));
+            for (var x = 0; x < width; x++)
+            {
+                var sourceX = Math.Min(sourceWidth - 1, (int)Math.Floor(x / scale));
+                resized[x, y] = source[sourceX, sourceY];
+            }
+        }
+
+        return resized;
     }
 
     public void Render(Rect area, CellBuffer buffer)

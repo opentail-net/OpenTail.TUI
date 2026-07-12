@@ -307,6 +307,31 @@ public class ImageWidgetBmpTests
     }
 
     [Fact]
+    public void FromBmpFileFit_DownsamplesLargeBmpInsteadOfCroppingTopLeft()
+    {
+        var bytes = BuildBmp(4, 4, (x, _) => x < 2 ? (255, 0, 0) : (0, 0, 255));
+        var path = WriteTempBmp(bytes);
+
+        try
+        {
+            var widget = ImageWidget.FromBmpFileFit(path, maxPixelWidth: 2, maxPixelHeight: 2);
+
+            Assert.Equal(2, widget.PixelWidth);
+            Assert.Equal(2, widget.PixelHeight);
+
+            var buffer = new CellBuffer(2, 1);
+            widget.Render(new Rect(0, 0, 2, 1), buffer);
+
+            Assert.Equal(new Color(255, 0, 0), buffer[0, 0].Style.Foreground);
+            Assert.Equal(new Color(0, 0, 255), buffer[1, 0].Style.Foreground);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void FromBmpFile_TruncatedPixelData_DoesNotThrow()
     {
         var bytes = BuildBmp(2, 2, (_, _) => (255, 255, 255));

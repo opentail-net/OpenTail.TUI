@@ -40,6 +40,9 @@ internal sealed class TerminalDriver
 
     public (int Width, int Height) CurrentSize()
     {
+        if (NativeConsole.TryGetWindowSize(out var nativeWidth, out var nativeHeight))
+            return (Math.Max(1, nativeWidth), Math.Max(1, nativeHeight));
+
         try
         {
             return (Math.Max(1, Console.WindowWidth), Math.Max(1, Console.WindowHeight));

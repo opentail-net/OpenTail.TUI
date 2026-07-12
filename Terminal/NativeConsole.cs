@@ -14,6 +14,7 @@ namespace OpenTail.TUI.Terminal;
 internal static partial class NativeConsole
 {
     private const int StdInputHandle = -10;
+    private const int StdOutputHandle = -11;
 
     private const uint EnableProcessedInput = 0x0001;
     private const uint EnableMouseInput = 0x0010;
@@ -92,6 +93,34 @@ internal static partial class NativeConsole
     {
         if (_modeCaptured && _inputHandle != nint.Zero)
             SetConsoleMode(_inputHandle, _originalMode);
+    }
+
+    public static bool TryGetWindowSize(out int width, out int height)
+    {
+        width = 0;
+        height = 0;
+
+        try
+        {
+            var outputHandle = GetStdHandle(StdOutputHandle);
+            if (outputHandle == nint.Zero || outputHandle == new nint(-1))
+                return false;
+
+            if (!GetConsoleScreenBufferInfo(outputHandle, out var info))
+                return false;
+
+            width = info.Window.Right - info.Window.Left + 1;
+            height = info.Window.Bottom - info.Window.Top + 1;
+            return width > 0 && height > 0;
+        }
+        catch (DllNotFoundException)
+        {
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
     }
 
     public static ReadResult TryReadEvent(out ConsoleInputEvent evt)
@@ -209,6 +238,36 @@ internal static partial class NativeConsole
     [LibraryImport("kernel32.dll", EntryPoint = "ReadConsoleInputW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool ReadConsoleInput(nint hConsoleInput, [Out] InputRecord[] lpBuffer, uint nLength, out uint lpNumberOfEventsRead);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetConsoleScreenBufferInfo(nint hConsoleOutput, out ConsoleScreenBufferInfo lpConsoleScreenBufferInfo);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Coord
+    {
+        public short X;
+        public short Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SmallRect
+    {
+        public short Left;
+        public short Top;
+        public short Right;
+        public short Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ConsoleScreenBufferInfo
+    {
+        public Coord Size;
+        public Coord CursorPosition;
+        public ushort Attributes;
+        public SmallRect Window;
+        public Coord MaximumWindowSize;
+    }
 
     internal readonly struct ConsoleInputEvent
     {
