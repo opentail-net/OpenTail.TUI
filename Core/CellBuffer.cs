@@ -31,6 +31,36 @@ public sealed class CellBuffer
 
     public void Clear() => Array.Fill(_cells, Cell.Empty);
 
+    /// <summary>
+    /// Copies <paramref name="source"/> into this buffer with its top-left cell placed at
+    /// <paramref name="destination"/>. The copy is clipped to this buffer's bounds.
+    /// Empty cells are copied too, so a child surface can fully repaint its assigned area.
+    /// </summary>
+    public void Blit(CellBuffer source, Rect destination)
+    {
+        if (source.Width <= 0 || source.Height <= 0 || destination.Width <= 0 || destination.Height <= 0)
+            return;
+
+        var width = Math.Min(source.Width, destination.Width);
+        var height = Math.Min(source.Height, destination.Height);
+
+        for (var y = 0; y < height; y++)
+        {
+            var targetY = destination.Y + y;
+            if (targetY < 0 || targetY >= Height)
+                continue;
+
+            for (var x = 0; x < width; x++)
+            {
+                var targetX = destination.X + x;
+                if (targetX < 0 || targetX >= Width)
+                    continue;
+
+                this[targetX, targetY] = source[x, y];
+            }
+        }
+    }
+
     public void SetCell(int x, int y, Rune rune, Style style)
     {
         if (x < 0 || x >= Width || y < 0 || y >= Height)

@@ -18,6 +18,7 @@ public sealed record SubModelMsg(object Source, IMsg Inner) : IMsg;
 public sealed class SubModel<TModel> where TModel : IModel
 {
     public TModel Model { get; private set; }
+    private CellBuffer? _localBuffer;
     
     /// <summary>
     /// If true, keyboard events (KeyMsg) will be routed to the child model.
@@ -44,7 +45,7 @@ public sealed class SubModel<TModel> where TModel : IModel
         // 2. Mouse events (route based on coordinates)
         if (msg is MouseMsg mouse && Contains(LastArea, mouse.X, mouse.Y))
         {
-            return ApplyUpdate(mouse);
+            return ApplyUpdate(TranslateMouse(mouse));
         }
 
         // 3. Keyboard events (route based on focus)
@@ -66,8 +67,30 @@ public sealed class SubModel<TModel> where TModel : IModel
     public void View(Rect area, CellBuffer buffer)
     {
         LastArea = area;
-        Model.View(area, buffer);
+        var local = RentLocalBuffer(area.Width, area.Height);
+        local.Clear();
+        Model.View(new Rect(0, 0, local.Width, local.Height), local);
+        buffer.Blit(local, area);
     }
+
+    private CellBuffer RentLocalBuffer(int width, int height)
+    {
+        width = Math.Max(0, width);
+        height = Math.Max(0, height);
+        if (_localBuffer is null || _localBuffer.Width != width || _localBuffer.Height != height)
+            _localBuffer = new CellBuffer(width, height);
+
+        return _localBuffer;
+    }
+
+    private MouseMsg TranslateMouse(MouseMsg mouse) =>
+        mouse with
+        {
+            X = mouse.X - LastArea.X,
+            Y = mouse.Y - LastArea.Y,
+            TerminalWidth = Math.Max(0, LastArea.Width),
+            TerminalHeight = Math.Max(0, LastArea.Height)
+        };
 
     private Cmd? MapCmd(Cmd? cmd)
     {
