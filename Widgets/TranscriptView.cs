@@ -41,7 +41,7 @@ public sealed class TranscriptView(
         for (var row = 0; row < visibleRows; row++)
         {
             var line = lines[offset + row];
-            var style = line.Text == "  Thinking..."
+            var style = (line.Text.Contains("thinking...") || line.Text == "  Thinking...")
                 ? VisualEffects.Glow(theme.Muted.Foreground ?? Color.Gray, theme.Primary.Foreground ?? Color.Blue, glowPhase, speed: 1.2).WithBold()
                 : line.Style;
             buffer.SetText(area.X, area.Y + row, line.Text, style, textWidth, TextOverflow.Ellipsis);
