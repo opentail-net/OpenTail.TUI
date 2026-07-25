@@ -89,6 +89,18 @@ public sealed class CommandMenu(
         return HitTest(area, items, area.X, clickY);
     }
 
+    /// <summary>Stateless counterpart of <see cref="ClickableCommandMenu.HitTest"/> for screens
+    /// that recompute their own layout on every call rather than keeping a persistent widget
+    /// instance (e.g. an immutable per-update model clone) — same "row vs. empty panel space vs.
+    /// outside" distinction, no stored render state required.</summary>
+    public static MenuClickResult HitTestArea(Rect area, IReadOnlyList<CommandMenuItem> items, int clickX, int clickY)
+    {
+        if (clickX < area.X || clickX >= area.Right || clickY < area.Y || clickY >= area.Bottom)
+            return new MenuClickResult(null, false);
+
+        return new MenuClickResult(HitTest(area, items, clickX, clickY), true);
+    }
+
     public static int? HitTest(Rect area, IReadOnlyList<CommandMenuItem> items, int clickX, int clickY)
     {
         if (area.Width <= 0 || area.Height <= 0 || items.Count == 0)
@@ -116,5 +128,37 @@ public sealed class CommandMenu(
         }
 
         return null;
+    }
+}
+
+/// <summary>Click result for <see cref="ClickableCommandMenu"/>: distinguishes "hit a specific
+/// row" from "inside the menu panel but not on a row" (e.g. empty space below the last item) from
+/// "outside the panel entirely" — a screen only needs the first case if it wants item selection,
+/// but should treat the second the same as pressing Tab to focus the menu, not silently ignore it.
+/// That distinction was hand-coded once (FlightDeck's home screen) and quietly missing everywhere
+/// else with a similar menu/panel; centralising it here means new screens get it by construction.</summary>
+public readonly record struct MenuClickResult(int? ItemIndex, bool InsideArea);
+
+/// <summary>Stateful clickable command menu, mirroring <see cref="ClickableShortcutBar"/>'s
+/// render-then-hit-test pattern: draws itself and remembers the rect/items for hit-testing on the
+/// next mouse event, so callers don't have to recompute layout twice.</summary>
+public sealed class ClickableCommandMenu(Theme theme, string marker = "▶")
+{
+    private IReadOnlyList<CommandMenuItem> _last = [];
+    private Rect _lastArea;
+
+    public void Render(Rect area, CellBuffer buffer, IReadOnlyList<CommandMenuItem> items, int selectedIndex)
+    {
+        _last = items;
+        _lastArea = area;
+        new CommandMenu(items, selectedIndex, theme, marker).Render(area, buffer);
+    }
+
+    public MenuClickResult HitTest(int x, int y)
+    {
+        if (x < _lastArea.X || x >= _lastArea.Right || y < _lastArea.Y || y >= _lastArea.Bottom)
+            return new MenuClickResult(null, false);
+
+        return new MenuClickResult(CommandMenu.HitTest(_lastArea, _last, x, y), true);
     }
 }

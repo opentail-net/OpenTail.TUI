@@ -13,7 +13,8 @@ public readonly record struct TranscriptEntry(
     TranscriptRole Role,
     string Text,
     string? Title = null,
-    bool Collapsed = false);
+    bool Collapsed = false,
+    bool IsThinkingPlaceholder = false);
 
 public sealed class TranscriptView(
     IReadOnlyList<TranscriptEntry> entries,
@@ -41,8 +42,8 @@ public sealed class TranscriptView(
         for (var row = 0; row < visibleRows; row++)
         {
             var line = lines[offset + row];
-            var style = (line.Text.Contains("thinking...") || line.Text == "  Thinking...")
-                ? VisualEffects.Glow(theme.Muted.Foreground ?? Color.Gray, theme.Primary.Foreground ?? Color.Blue, glowPhase, speed: 1.2).WithBold()
+            var style = line.Glow
+                ? VisualEffects.Glow(new Color(56, 189, 248), new Color(240, 240, 255), glowPhase, speed: 1.2).WithBold()
                 : line.Style;
             buffer.SetText(area.X, area.Y + row, line.Text, style, textWidth, TextOverflow.Ellipsis);
         }
@@ -133,7 +134,7 @@ public sealed class TranscriptView(
 
             var wrapped = new TextBudget(bodyWidth, 1).WrapWordsToWidth(entry.Text);
             foreach (var bodyLine in wrapped)
-                lines.Add(new TranscriptLine(bodyIndent + bodyLine, BodyStyle(entry.Role, theme), entryIndex));
+                lines.Add(new TranscriptLine(bodyIndent + bodyLine, BodyStyle(entry.Role, theme), entryIndex, entry.IsThinkingPlaceholder));
         }
 
         return lines;
@@ -261,5 +262,5 @@ public sealed class TranscriptView(
         _ => theme.Text,
     };
 
-    private readonly record struct TranscriptLine(string Text, Style Style, int? EntryIndex);
+    private readonly record struct TranscriptLine(string Text, Style Style, int? EntryIndex, bool Glow = false);
 }
