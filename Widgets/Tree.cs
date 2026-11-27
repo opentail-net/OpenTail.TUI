@@ -20,28 +20,28 @@ public sealed class Tree(
         if (area.Width <= 0 || area.Height <= 0)
             return;
 
-        int currentY = area.Y;
-        RenderNode(buffer, root, area, ref currentY, "", true, true);
-    }
+        // An explicit stack instead of recursion. The depth of a tree is not limited by the screen, and recursing once per level
+        // could overflow the call stack on a very deep tree. Rows are drawn in the same order as before: a node, then its
+        // children in turn.
+        var pending = new Stack<(TreeNode Node, string Prefix, bool IsLast, bool IsRoot)>();
+        pending.Push((root, string.Empty, true, true));
 
-    private void RenderNode(CellBuffer buffer, TreeNode node, Rect area, ref int currentY, string prefix, bool isLast, bool isRoot)
-    {
-        if (currentY >= area.Bottom) return;
-
-        // Draw current node
-        string nodePrefix = isRoot ? "" : (isLast ? "└── " : "├── ");
-        string text = prefix + nodePrefix + node.Label;
-        
-        buffer.SetText(area.X, currentY, text, style, area.Width);
-        currentY++;
-
-        if (!node.Expanded || node.Children.Count == 0) return;
-
-        // Draw children
-        string childPrefix = prefix + (isRoot ? "" : (isLast ? "    " : "│   "));
-        for (int i = 0; i < node.Children.Count; i++)
+        var row = area.Y;
+        while (pending.Count > 0 && row < area.Bottom)
         {
-            RenderNode(buffer, node.Children[i], area, ref currentY, childPrefix, i == node.Children.Count - 1, false);
+            var (node, prefix, isLast, isRoot) = pending.Pop();
+
+            var nodePrefix = isRoot ? string.Empty : (isLast ? "└── " : "├── ");
+            buffer.SetText(area.X, row, prefix + nodePrefix + node.Label, style, area.Width);
+            row++;
+
+            if (!node.Expanded || node.Children.Count == 0)
+                continue;
+
+            // Pushed last to first, so the first child is the next node popped.
+            var childPrefix = prefix + (isRoot ? string.Empty : (isLast ? "    " : "│   "));
+            for (var i = node.Children.Count - 1; i >= 0; i--)
+                pending.Push((node.Children[i], childPrefix, i == node.Children.Count - 1, false));
         }
     }
 }

@@ -1,26 +1,31 @@
 namespace OpenTail.TUI.Widgets;
 
 using System;
+using System.Globalization;
 using OpenTail.TUI.Core;
 
+/// <summary>A month grid, Sunday first. Month and day names come from <paramref name="culture"/>, or from the current culture
+/// when none is given, so a calendar in another language shows its own names. The week always starts on Sunday.</summary>
 public sealed class Calendar(
     DateTime date,
     Style defaultStyle = default,
     Style? headerStyle = null,
     Style? currentDayStyle = null,
-    Style? weekendStyle = null) : IWidget
+    Style? weekendStyle = null,
+    CultureInfo? culture = null) : IWidget
 {
-    private static readonly string[] DaysOfWeek = { "Su", "Mo", "Tu", "We", "Th", "Fr", "Sa" };
-
     public void Render(Rect area, CellBuffer buffer)
     {
         if (area.Width < 20 || area.Height < 8) return;
+
+        var names = culture ?? CultureInfo.CurrentCulture;
+        var dayNames = names.DateTimeFormat.ShortestDayNames;
 
         var hdrStyle = headerStyle ?? defaultStyle.WithForeground(Color.Cyan).WithBold();
         var curStyle = currentDayStyle ?? defaultStyle.WithReverse();
         var wkndStyle = weekendStyle ?? defaultStyle.WithForeground(Color.DarkGray);
 
-        string monthHeader = date.ToString("MMMM yyyy");
+        string monthHeader = date.ToString("MMMM yyyy", names);
         int headerX = area.X + (area.Width - monthHeader.Length) / 2;
         buffer.SetText(headerX, area.Y, monthHeader, hdrStyle, area.Width);
 
@@ -30,7 +35,8 @@ public sealed class Calendar(
 
         for (int i = 0; i < 7; i++)
         {
-            buffer.SetText(startX + (i * colWidth), currentY, DaysOfWeek[i], hdrStyle, colWidth);
+            // ShortestDayNames starts at Sunday, the same column order as the grid below.
+            buffer.SetText(startX + (i * colWidth), currentY, dayNames[i], hdrStyle, colWidth);
         }
 
         currentY++;

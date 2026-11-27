@@ -30,8 +30,9 @@ public readonly record struct ViewportState(int Offset, int HorizontalOffset = 0
         {
             ConsoleKey.UpArrow => ScrollBy(-1, contentHeight, visibleHeight),
             ConsoleKey.DownArrow => ScrollBy(1, contentHeight, visibleHeight),
-            ConsoleKey.PageUp => ScrollBy(-visibleHeight, contentHeight, visibleHeight),
-            ConsoleKey.PageDown => ScrollBy(visibleHeight, contentHeight, visibleHeight),
+            // A page is at least one row: with a visible height of 0 the page keys used to do nothing at all.
+            ConsoleKey.PageUp => ScrollBy(-Math.Max(1, visibleHeight), contentHeight, visibleHeight),
+            ConsoleKey.PageDown => ScrollBy(Math.Max(1, visibleHeight), contentHeight, visibleHeight),
             ConsoleKey.Home => Top,
             ConsoleKey.End => ScrollToBottom(contentHeight, visibleHeight),
             _ => this,

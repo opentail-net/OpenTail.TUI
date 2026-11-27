@@ -15,49 +15,62 @@ using System.Runtime.Versioning;
 [SupportedOSPlatform("windows")]
 public static class WindowsFolderPicker
 {
-    /// <summary>Displays the Windows Shell folder picker and returns the selected path, or null if cancelled.</summary>
-    public static string? Pick(string? initialPath = null)
+    // HRESULT_FROM_WIN32(ERROR_CANCELLED): what IFileDialog.Show returns when the user closes the dialog.
+    private const int ErrorCancelled = unchecked((int)0x800704C7);
+
+    /// <summary>Shows the folder picker and waits for the user. Returns the chosen path, or null when the user cancels. Any other
+    /// failure is thrown; it is not reported as a cancel. Use <see cref="PickAsync"/> to keep the calling thread free.</summary>
+    public static string? Pick(string? initialPath = null) => PickAsync(initialPath).GetAwaiter().GetResult();
+
+    /// <summary>Shows the folder picker on its own STA thread. The task completes with the chosen path, or null when cancelled.</summary>
+    public static Task<string?> PickAsync(string? initialPath = null)
     {
-        string? result = null;
-        var thread = new Thread(() => result = ShowDialog(initialPath));
+        var completion = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                completion.SetResult(ShowDialog(initialPath));
+            }
+            catch (Exception ex)
+            {
+                completion.SetException(ex);
+            }
+        });
         thread.SetApartmentState(ApartmentState.STA);
+        thread.IsBackground = true;
         thread.Start();
-        thread.Join();
-        return result;
+        return completion.Task;
     }
 
     private static string? ShowDialog(string? initialPath)
     {
-        try
-        {
-            var dialog = (IFileOpenDialog)new FileOpenDialogCoClass();
-            dialog.SetOptions(FOS.FOS_PICKFOLDERS | FOS.FOS_FORCEFILESYSTEM | FOS.FOS_PATHMUSTEXIST);
-            dialog.SetTitle("Select Workspace Folder");
-            dialog.SetOkButtonLabel("Use this folder");
+        // No catch-all here. A failure of the shell is an error for the caller, not a cancelled dialog.
+        var dialog = (IFileOpenDialog)new FileOpenDialogCoClass();
+        dialog.SetOptions(FOS.FOS_PICKFOLDERS | FOS.FOS_FORCEFILESYSTEM | FOS.FOS_PATHMUSTEXIST);
+        dialog.SetTitle("Select Workspace Folder");
+        dialog.SetOkButtonLabel("Use this folder");
 
-            if (!string.IsNullOrEmpty(initialPath) && Directory.Exists(initialPath))
+        if (!string.IsNullOrEmpty(initialPath) && Directory.Exists(initialPath))
+        {
+            var iid = typeof(IShellItem).GUID;
+            if (SHCreateItemFromParsingName(initialPath, IntPtr.Zero, ref iid, out var ptr) == 0 && ptr != IntPtr.Zero)
             {
-                var iid = typeof(IShellItem).GUID;
-                if (SHCreateItemFromParsingName(initialPath, IntPtr.Zero, ref iid, out var ptr) == 0 && ptr != IntPtr.Zero)
-                {
-                    var initItem = (IShellItem)Marshal.GetObjectForIUnknown(ptr);
-                    Marshal.Release(ptr);
-                    dialog.SetFolder(initItem);
-                }
+                var initItem = (IShellItem)Marshal.GetObjectForIUnknown(ptr);
+                Marshal.Release(ptr);
+                dialog.SetFolder(initItem);
             }
-
-            int hr = dialog.Show(GetDialogOwnerWindow());
-            if (hr != 0)
-                return null; // user cancelled
-
-            dialog.GetResult(out var resultItem);
-            resultItem.GetDisplayName(SIGDN.SIGDN_FILESYSPATH, out var path);
-            return path;
         }
-        catch
-        {
-            return null;
-        }
+
+        int hr = dialog.Show(GetDialogOwnerWindow());
+        if (hr == ErrorCancelled)
+            return null; // the user closed the dialog
+
+        Marshal.ThrowExceptionForHR(hr);
+
+        dialog.GetResult(out var resultItem);
+        resultItem.GetDisplayName(SIGDN.SIGDN_FILESYSPATH, out var path);
+        return path;
     }
 
     [DllImport("kernel32.dll")]
