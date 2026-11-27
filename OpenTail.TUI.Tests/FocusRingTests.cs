@@ -90,6 +90,41 @@ public class FocusRingTests
     }
 
     [Fact]
+    public void RingsWithTheSameFocusAndOrders_AreEqual()
+    {
+        var a = FocusRing.Create(new[] { "name", "email" }).Next();
+        var b = FocusRing.Create(new[] { "name", "email" }).Next();
+
+        Assert.True(a.Equals(b));
+        Assert.Equal(a.GetHashCode(), b.GetHashCode());
+        Assert.False(a.Equals(FocusRing.Create(new[] { "name", "email" })));
+    }
+
+    [Fact]
+    public void TheOrderAndDisabledCollectionsCannotBeChangedThroughARing()
+    {
+        var ring = Form.SetEnabled("email", false);
+
+        // Immutable arrays expose no way to add, remove or assign, so the ring cannot be changed through them.
+        Assert.IsType<System.Collections.Immutable.ImmutableArray<string>>(ring.Order);
+        Assert.IsType<System.Collections.Immutable.ImmutableArray<string>>(ring.Disabled);
+        Assert.Equal(new[] { "email" }, ring.Disabled);
+    }
+
+    [Fact]
+    public void ChangingOneRing_DoesNotChangeAnotherBuiltFromTheSameIds()
+    {
+        var ids = new List<string> { "name", "email", "save" };
+        var original = FocusRing.Create(ids);
+        ids.Add("cancel");
+        var disabled = original.SetEnabled("save", false);
+
+        Assert.Equal(new[] { "name", "email", "save" }, original.Order);
+        Assert.Equal(new[] { "save" }, disabled.Disabled);
+        Assert.Empty(original.Disabled);
+    }
+
+    [Fact]
     public void KeysDriveTheRing_ThroughAnIModel()
     {
         var host = new TuiTestHost(new FormModel(Form), 10, 1);

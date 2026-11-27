@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace OpenTail.TUI.Runtime;
 
 /// <summary>
@@ -8,15 +10,15 @@ namespace OpenTail.TUI.Runtime;
 /// </summary>
 /// <remarks>
 /// A disabled control keeps its place in <see cref="Order"/> but is skipped by <see cref="Next"/>, <see cref="Previous"/>
-/// and <see cref="Focus"/>. Equality compares the instances, not the ids, so compare <see cref="Focused"/> and the
-/// orders when you need to know whether two rings agree.
+/// and <see cref="Focus"/>. <see cref="Order"/> and <see cref="Disabled"/> are immutable arrays, so a caller cannot change
+/// a ring through them. Two rings are equal when their focus and their orders are equal, id by id.
 /// </remarks>
 public readonly record struct FocusRing
 {
-    private readonly string[]? _order;
-    private readonly string[]? _disabled;
+    private readonly ImmutableArray<string> _order;
+    private readonly ImmutableArray<string> _disabled;
 
-    private FocusRing(string[] order, string[] disabled, string? focused)
+    private FocusRing(ImmutableArray<string> order, ImmutableArray<string> disabled, string? focused)
     {
         _order = order;
         _disabled = disabled;
@@ -27,16 +29,16 @@ public readonly record struct FocusRing
     public string? Focused { get; }
 
     /// <summary>Every control in tab order, enabled or not.</summary>
-    public IReadOnlyList<string> Order => _order ?? Array.Empty<string>();
+    public ImmutableArray<string> Order => _order.IsDefault ? ImmutableArray<string>.Empty : _order;
 
     /// <summary>The ids of controls that cannot take focus.</summary>
-    public IReadOnlyList<string> Disabled => _disabled ?? Array.Empty<string>();
+    public ImmutableArray<string> Disabled => _disabled.IsDefault ? ImmutableArray<string>.Empty : _disabled;
 
     /// <summary>A ring over <paramref name="order"/>, with the first enabled control focused. Repeated ids are kept once.</summary>
     public static FocusRing Create(IEnumerable<string> order)
     {
-        var items = order.Distinct(StringComparer.Ordinal).ToArray();
-        var ring = new FocusRing(items, Array.Empty<string>(), null);
+        var items = order.Distinct(StringComparer.Ordinal).ToImmutableArray();
+        var ring = new FocusRing(items, ImmutableArray<string>.Empty, null);
         return ring.WithFocused(ring.EnabledOrder().FirstOrDefault());
     }
 
@@ -64,7 +66,7 @@ public readonly record struct FocusRing
         if (!enabled)
             disabled.Add(id);
 
-        var updated = new FocusRing(Order.ToArray(), disabled.ToArray(), Focused);
+        var updated = new FocusRing(Order, disabled.ToImmutableArray(), Focused);
         return IsFocused(id) && !enabled ? updated.WithFocused(updated.NextEnabledAfter(id)) : updated.KeepFocusIfEnabled();
     }
 
@@ -73,9 +75,29 @@ public readonly record struct FocusRing
     public FocusRing Restrict(IEnumerable<string> ids)
     {
         var keep = ids.ToHashSet(StringComparer.Ordinal);
-        var order = Order.Where(keep.Contains).ToArray();
-        var disabled = Disabled.Where(keep.Contains).ToArray();
+        var order = Order.Where(keep.Contains).ToImmutableArray();
+        var disabled = Disabled.Where(keep.Contains).ToImmutableArray();
         return new FocusRing(order, disabled, Focused).KeepFocusIfEnabled();
+    }
+
+    /// <summary>True when the rings have the same focus and the same orders, id by id.</summary>
+    public bool Equals(FocusRing other) =>
+        string.Equals(Focused, other.Focused, StringComparison.Ordinal)
+        && Order.SequenceEqual(other.Order, StringComparer.Ordinal)
+        && Disabled.SequenceEqual(other.Disabled, StringComparer.Ordinal);
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Focused);
+        foreach (var id in Order)
+            hash.Add(id);
+
+        hash.Add(-1); // separates the order from the disabled ids
+        foreach (var id in Disabled)
+            hash.Add(id);
+
+        return hash.ToHashCode();
     }
 
     private FocusRing Step(int direction)
@@ -98,10 +120,11 @@ public readonly record struct FocusRing
         if (enabled.Count == 0)
             return null;
 
-        var position = Order.ToList().IndexOf(id);
-        for (var offset = 1; offset <= Order.Count; offset++)
+        var order = Order;
+        var position = order.IndexOf(id);
+        for (var offset = 1; offset <= order.Length; offset++)
         {
-            var candidate = Order[(position + offset) % Order.Count];
+            var candidate = order[(position + offset) % order.Length];
             if (enabled.Contains(candidate, StringComparer.Ordinal))
                 return candidate;
         }
@@ -118,5 +141,5 @@ public readonly record struct FocusRing
         return Order.Where(id => !disabled.Contains(id, StringComparer.Ordinal)).ToList();
     }
 
-    private FocusRing WithFocused(string? id) => new(Order.ToArray(), Disabled.ToArray(), id);
+    private FocusRing WithFocused(string? id) => new(Order, Disabled, id);
 }
