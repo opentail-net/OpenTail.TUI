@@ -243,8 +243,8 @@ internal sealed class TerminalDriver
 
                 case NativeConsole.ReadResult.Actionable:
                 {
-                    var msg = new KeyMsg(evt.Key, evt.Char, evt.Shift, evt.Alt, evt.Control);
-                    await _writer.WriteAsync(msg, cancellationToken).ConfigureAwait(false);
+                    foreach (var press in KeyPresses(evt))
+                        await _writer.WriteAsync(press, cancellationToken).ConfigureAwait(false);
                     break;
                 }
 
@@ -267,6 +267,15 @@ internal sealed class TerminalDriver
                     break;
             }
         }
+    }
+
+    /// <summary>One key message per press. Windows folds repeated presses of one key into a single record with a repeat
+    /// count, so a held arrow key would otherwise move once instead of once per press.</summary>
+    internal static IEnumerable<KeyMsg> KeyPresses(NativeConsole.ConsoleInputEvent evt)
+    {
+        var msg = new KeyMsg(evt.Key, evt.Char, evt.Shift, evt.Alt, evt.Control);
+        for (var press = 0; press < evt.RepeatCount; press++)
+            yield return msg;
     }
 
     private async Task RunFallbackKeyInputLoopAsync(CancellationToken cancellationToken)

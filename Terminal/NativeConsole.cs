@@ -166,11 +166,21 @@ internal static partial class NativeConsole
         if (!ReadConsoleInput(_inputHandle, buffer, 1, out var read) || read == 0)
             return ReadResult.Empty;
 
-        var record = buffer[0];
+        return Decode(buffer[0], out evt);
+    }
+
+    /// <summary>Turns one raw record into an event. Key-up records and mouse moves without a button are
+    /// <see cref="ReadResult.Consumed"/>. Kept apart from the console call, so it can be tested without a console.</summary>
+    internal static ReadResult Decode(InputRecord record, out ConsoleInputEvent evt)
+    {
+        evt = default;
 
         if (record.EventType == KeyEventType && record.KeyDown != 0)
         {
-            evt = ConsoleInputEvent.FromKey((ConsoleKey)record.VirtualKeyCode, (char)record.UnicodeChar, record.KeyControlKeyState);
+            // A repeated press arrives as one record with a repeat count. The count is kept, so every press is sent on:
+            // the model then sees the same keys it would have seen had each press arrived separately.
+            evt = ConsoleInputEvent.FromKey(
+                (ConsoleKey)record.VirtualKeyCode, (char)record.UnicodeChar, record.KeyControlKeyState, record.RepeatCount);
             return ReadResult.Actionable;
         }
 
@@ -240,11 +250,12 @@ internal static partial class NativeConsole
     // explicit-layout struct covering the fields from each we actually care about is enough —
     // whichever fields don't apply to the current EventType are simply never read.
     [StructLayout(LayoutKind.Explicit, Size = 20)]
-    private struct InputRecord
+    internal struct InputRecord
     {
         [FieldOffset(0)] public ushort EventType;
 
         [FieldOffset(4)] public int KeyDown;
+        [FieldOffset(8)] public ushort RepeatCount;
         [FieldOffset(10)] public ushort VirtualKeyCode;
         [FieldOffset(14)] public ushort UnicodeChar;
         [FieldOffset(16)] public uint KeyControlKeyState;
@@ -316,7 +327,10 @@ internal static partial class NativeConsole
         public int MouseY { get; private init; }
         public Runtime.MouseButton MouseButton { get; private init; }
 
-        public static ConsoleInputEvent FromKey(ConsoleKey key, char ch, uint controlKeyState) => new()
+        /// <summary>How many presses this event stands for. A record always stands for at least one.</summary>
+        public int RepeatCount { get; private init; }
+
+        public static ConsoleInputEvent FromKey(ConsoleKey key, char ch, uint controlKeyState, ushort repeatCount) => new()
         {
             IsMouse = false,
             Key = key,
@@ -324,6 +338,7 @@ internal static partial class NativeConsole
             Shift = (controlKeyState & ShiftPressed) != 0,
             Alt = (controlKeyState & (LeftAltPressed | RightAltPressed)) != 0,
             Control = (controlKeyState & (LeftCtrlPressed | RightCtrlPressed)) != 0,
+            RepeatCount = Math.Max(1, (int)repeatCount),
         };
 
         public static ConsoleInputEvent FromMouse(int x, int y, Runtime.MouseButton button) => new()
