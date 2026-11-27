@@ -11,6 +11,7 @@ internal sealed class TerminalDriver
     private readonly ChannelWriter<IMsg> _writer;
     private readonly TextWriter _output;
     private readonly bool _interactive;
+    private Task? _inputTask;
     private bool _cursorHidden;
     private bool _altScreenActive;
     private Encoding? _originalOutputEncoding;
@@ -48,7 +49,7 @@ internal sealed class TerminalDriver
 
         EnterAltScreen();
         HideCursor();
-        _ = Task.Run(async () =>
+        _inputTask = Task.Run(async () =>
         {
             try
             {
@@ -66,6 +67,10 @@ internal sealed class TerminalDriver
 
     public void Stop()
     {
+        // The input reader goes first. It can still set the console's input mode when it starts, so the restore below
+        // must run after it, or the restore could be undone. The reader sees the cancellation within about 15 ms.
+        BestEffort(WaitForInputReader);
+
         // Each restoration step runs on its own. A step that throws must not stop the others, or a failed write
         // could leave the cursor hidden or the console in raw input mode.
         BestEffort(ShowCursor);
@@ -81,6 +86,13 @@ internal sealed class TerminalDriver
     {
         if (_originalOutputEncoding is { } original)
             Console.OutputEncoding = original;
+    }
+
+    /// <summary>Waits for the input reader to exit, up to half a second. The timeout keeps a reader that is stuck
+    /// in a native call from hanging shutdown; the restore still runs after it.</summary>
+    private void WaitForInputReader()
+    {
+        _inputTask?.Wait(TimeSpan.FromMilliseconds(500));
     }
 
     private static void BestEffort(Action step)
@@ -178,6 +190,10 @@ internal sealed class TerminalDriver
 
             return;
         }
+
+        // A reader cancelled before it starts must not switch the console's input mode at all.
+        if (cancellationToken.IsCancellationRequested)
+            return;
 
         // Mouse support means bypassing Console.ReadKey entirely — it silently discards mouse
         // records internally, and it can't safely run alongside a second reader on the same
