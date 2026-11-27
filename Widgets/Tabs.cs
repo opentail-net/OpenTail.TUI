@@ -41,4 +41,35 @@ public sealed class Tabs(
             }
         }
     }
+
+    /// <summary>The tab a click lands on, or null for a divider, empty space or a click off the row. Walks the
+    /// same positions as <see cref="Render"/>, so a click always hits the title that is drawn there. Pass the
+    /// same <paramref name="divider"/> the tabs were built with.</summary>
+    public static int? HitTest(Rect area, IReadOnlyList<string> titles, int clickX, int clickY, string divider = " │ ")
+    {
+        if (area.Width <= 0 || area.Height <= 0 || titles.Count == 0)
+            return null;
+        if (clickY != area.Y || clickX < area.X || clickX >= area.Right)
+            return null;
+
+        var x = area.X;
+        for (var i = 0; i < titles.Count; i++)
+        {
+            if (x >= area.Right) break;
+
+            var titleWidth = TextWidth.MeasureText(titles[i]);
+            var drawn = Math.Min(area.Right - x, titleWidth);
+            if (clickX >= x && clickX < x + drawn)
+                return i;
+            x += drawn;
+
+            if (i < titles.Count - 1 && x < area.Right)
+            {
+                var divWidth = TextWidth.MeasureText(divider);
+                x += Math.Min(area.Right - x, divWidth);
+            }
+        }
+
+        return null;
+    }
 }

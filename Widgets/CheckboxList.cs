@@ -11,9 +11,10 @@ public readonly record struct CheckboxListState(IReadOnlyList<CheckboxItem> Item
 {
     public static readonly CheckboxListState Empty = new(Array.Empty<CheckboxItem>(), 0);
 
+    // Items is null for a default(CheckboxListState), which is why every method checks it.
     public CheckboxListState HandleKey(KeyMsg key)
     {
-        if (Items.Count == 0)
+        if (Items is null || Items.Count == 0)
             return this;
 
         if (key.Key == ConsoleKey.UpArrow)
@@ -30,7 +31,7 @@ public readonly record struct CheckboxListState(IReadOnlyList<CheckboxItem> Item
 
     public CheckboxListState HandleMouse(MouseMsg mouse, Rect area)
     {
-        if (mouse.Button != MouseButton.Left || Items.Count == 0)
+        if (mouse.Button != MouseButton.Left || Items is null || Items.Count == 0)
             return this;
 
         var clickedIndex = CheckboxList.HitTest(area, Items.Count, SelectedIndex, mouse.Y);
@@ -45,7 +46,7 @@ public readonly record struct CheckboxListState(IReadOnlyList<CheckboxItem> Item
 
     private CheckboxListState ToggleItem(int index)
     {
-        if (index < 0 || index >= Items.Count)
+        if (Items is null || index < 0 || index >= Items.Count)
             return this;
 
         var newItems = new CheckboxItem[Items.Count];
