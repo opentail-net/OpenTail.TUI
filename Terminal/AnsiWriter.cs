@@ -23,6 +23,19 @@ internal static class AnsiWriter
 
     public static string BuildPatches(IReadOnlyList<CellPatch> patches, ColorMode colorMode = ColorMode.TrueColor)
     {
+        var unusedRow = -1;
+        var unusedColumn = -1;
+        return Emit(patches, colorMode, relative: false, ref unusedRow, ref unusedColumn);
+    }
+
+    /// <summary>For the inline block. The screen position of the cursor is not known, only its place in the block, so every
+    /// move is relative to where the cursor is. <paramref name="row"/> and <paramref name="column"/> are the cursor on entry
+    /// and where it is left on exit.</summary>
+    public static string BuildInlinePatches(IReadOnlyList<CellPatch> patches, ColorMode colorMode, ref int row, ref int column) =>
+        Emit(patches, colorMode, relative: true, ref row, ref column);
+
+    private static string Emit(IReadOnlyList<CellPatch> patches, ColorMode colorMode, bool relative, ref int row, ref int column)
+    {
         if (patches.Count == 0)
             return string.Empty;
 
@@ -30,8 +43,8 @@ internal static class AnsiWriter
         sorted.Sort((a, b) => a.Y != b.Y ? a.Y.CompareTo(b.Y) : a.X.CompareTo(b.X));
 
         var sb = new StringBuilder();
-        var lastRow = -1;
-        var lastCol = -1;
+        var lastRow = relative ? row : -1;
+        var lastCol = relative ? column : -1;
         Style? lastStyle = null;
 
         foreach (var patch in sorted)
@@ -40,7 +53,12 @@ internal static class AnsiWriter
                 continue;
 
             if (patch.Y != lastRow || patch.X != lastCol)
-                sb.Append(Esc).Append('[').Append(patch.Y + 1).Append(';').Append(patch.X + 1).Append('H');
+            {
+                if (relative)
+                    AppendRelativeMove(sb, patch.Y - lastRow, patch.X);
+                else
+                    sb.Append(Esc).Append('[').Append(patch.Y + 1).Append(';').Append(patch.X + 1).Append('H');
+            }
 
             if (lastStyle is null || !lastStyle.Value.Equals(patch.Cell.Style))
             {
@@ -74,7 +92,20 @@ internal static class AnsiWriter
         }
 
         sb.Append(Esc).Append("[0m");
+        row = lastRow;
+        column = lastCol;
         return sb.ToString();
+    }
+
+    /// <summary>Moves the cursor <paramref name="rows"/> rows down (negative is up), then to column <paramref name="x"/>.</summary>
+    private static void AppendRelativeMove(StringBuilder sb, int rows, int x)
+    {
+        if (rows < 0)
+            sb.Append(Esc).Append('[').Append(-rows).Append('A');
+        else if (rows > 0)
+            sb.Append(Esc).Append('[').Append(rows).Append('B');
+
+        sb.Append(Esc).Append('[').Append(x + 1).Append('G');
     }
 
     /// <summary>The palette index closest to <paramref name="color"/>, taken from the colour cube or the grayscale

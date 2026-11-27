@@ -16,6 +16,7 @@ namespace OpenTail.TUI.Runtime;
 public sealed class TuiApp
 {
     private const int RenderFramesPerSecond = 30;
+    private const int DefaultInlineHeight = 10;
 
     private readonly Channel<IMsg> _channel;
     private readonly MessageLoop _loop;
@@ -26,6 +27,12 @@ public sealed class TuiApp
     private CellBuffer? _lastPainted;
     private readonly Color? _canvasBackground;
 
+    // Guards the terminal between the render loop and SuspendAsync. While the terminal is given to another program
+    // (_suspended), nothing is drawn. _running is true from the start of the loop until the terminal is stopped.
+    private readonly object _terminalGate = new();
+    private bool _running;
+    private bool _suspended;
+
     // The first internal failure. Set once; the loop is cancelled and RunAsync rethrows it.
     private Exception? _fault;
 
@@ -35,14 +42,36 @@ public sealed class TuiApp
     // 1 once RunAsync has been called. An instance runs once: its cancellation source is cancelled when the run ends.
     private int _started;
 
+    /// <summary>A full-screen app: it takes the alternate screen while it runs.</summary>
     public TuiApp(IModel initialModel, Color? canvasBackground = null)
-        : this(initialModel, canvasBackground, TerminalProfile.Current(), Console.Out)
+        : this(initialModel, canvasBackground, TuiMode.FullScreen, 0, TerminalProfile.Current(), Console.Out, null)
+    {
+    }
+
+    /// <summary>An app in the given mode. In <see cref="TuiMode.Inline"/> it draws in a block of
+    /// <paramref name="inlineHeight"/> rows below the cursor, and the output above it stays in the scrollback.</summary>
+    public TuiApp(IModel initialModel, TuiMode mode, int inlineHeight = DefaultInlineHeight, Color? canvasBackground = null)
+        : this(initialModel, canvasBackground, mode, inlineHeight, TerminalProfile.Current(), Console.Out, null)
     {
     }
 
     /// <summary>Takes the terminal profile and the output from the caller. Tests use it to run an app without a real
     /// console. When the profile is not interactive, the app renders nothing and reads no keys.</summary>
     internal TuiApp(IModel initialModel, Color? canvasBackground, TerminalProfile profile, TextWriter output)
+        : this(initialModel, canvasBackground, TuiMode.FullScreen, 0, profile, output, null)
+    {
+    }
+
+    /// <summary>The one constructor everything else reaches. <paramref name="terminalSize"/> replaces the console's size when
+    /// given, so a test can fix the size of the screen it draws to.</summary>
+    internal TuiApp(
+        IModel initialModel,
+        Color? canvasBackground,
+        TuiMode mode,
+        int inlineHeight,
+        TerminalProfile profile,
+        TextWriter output,
+        Func<(int Width, int Height)>? terminalSize)
     {
         _canvasBackground = canvasBackground;
         _channel = Channel.CreateUnbounded<IMsg>(new UnboundedChannelOptions
@@ -51,7 +80,7 @@ public sealed class TuiApp
             SingleWriter = false,
         });
         _loop = new MessageLoop(initialModel, _channel.Reader, _channel.Writer);
-        _driver = new TerminalDriver(_channel.Writer, output, profile);
+        _driver = new TerminalDriver(_channel.Writer, output, profile, mode, inlineHeight, terminalSize);
         _resizePoller = new ResizePoller(_channel.Writer, _driver);
     }
 
@@ -81,6 +110,50 @@ public sealed class TuiApp
         }
     }
 
+    /// <summary>Gives the terminal to <paramref name="action"/>, for example an editor or a shell, and takes it back when the
+    /// action ends. The input reader and the renderer stop while the action runs, and the terminal is restored to how the
+    /// shell left it. Afterwards the screen is repainted in full. The app's messages and commands keep going meanwhile, but
+    /// nothing is drawn until the action ends. Call it while the app is running.</summary>
+    public async Task SuspendAsync(Func<CancellationToken, Task> action, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+
+        lock (_terminalGate)
+        {
+            if (!_running)
+                throw new InvalidOperationException("The app is not running. Suspend it after RunAsync has started.");
+            if (_suspended)
+                throw new InvalidOperationException("The terminal is already given to another program.");
+
+            _suspended = true;
+            _driver.Suspend();
+        }
+
+        try
+        {
+            await action(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_terminalGate)
+            {
+                try
+                {
+                    // If the app stopped while the action ran, it has already restored the terminal and must not take it back.
+                    if (_running)
+                    {
+                        _driver.Resume();
+                        _lastPainted = null; // the next frame clears the screen, or the inline block, and paints it in full
+                    }
+                }
+                finally
+                {
+                    _suspended = false;
+                }
+            }
+        }
+    }
+
     private async Task RunCoreAsync(CancellationToken cancellationToken)
     {
         using var link = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _cts.Token);
@@ -101,6 +174,9 @@ public sealed class TuiApp
             var initCmd = _loop.Start();
             if (initCmd is not null)
                 _loop.RunCommand(initCmd, token);
+
+            lock (_terminalGate)
+                _running = true;
 
             if (_driver.IsInteractive)
                 renderTask = RunRenderLoopAsync(token);
@@ -129,8 +205,13 @@ public sealed class TuiApp
             }
             finally
             {
-                // Runs on every path, including a model exception that escapes Dispatch or Init.
-                _driver.Stop();
+                // Runs on every path, including a model exception that escapes Dispatch or Init. The flag is cleared under
+                // the gate first, so a suspension that is still waiting cannot take the terminal back after this.
+                lock (_terminalGate)
+                {
+                    _running = false;
+                    _driver.Stop();
+                }
             }
         }
 
@@ -168,6 +249,18 @@ public sealed class TuiApp
     }
 
     private void Render()
+    {
+        lock (_terminalGate)
+        {
+            // While the terminal belongs to another program, nothing is drawn.
+            if (_suspended)
+                return;
+
+            PaintFrame();
+        }
+    }
+
+    private void PaintFrame()
     {
         var (width, height) = _driver.CurrentSize();
         if (width <= 0 || height <= 0)

@@ -1,9 +1,9 @@
 namespace OpenTail.TUI.Terminal;
 
-/// <summary>Owns the actual console I/O: reads key events on a polling loop (cooperatively
-/// cancellable — no blocking <see cref="Console.ReadKey()"/> call left dangling at shutdown),
-/// reports current terminal size, and writes painted patches. Enters the alt-screen buffer at
-/// start and restores the caller's original screen content at stop.</summary>
+/// <summary>Owns the actual console I/O: reads keys, reports the terminal size, and writes painted patches. In full-screen
+/// mode it enters the alternate screen at start and restores the caller's screen at stop. In inline mode it reserves a block
+/// of rows below the cursor and draws there, so the shell's scrollback stays above the app. It can also give the terminal
+/// to another program and take it back (<see cref="Suspend"/> and <see cref="Resume"/>).</summary>
 internal sealed class TerminalDriver
 {
     private const string Esc = "\u001b";
@@ -12,9 +12,24 @@ internal sealed class TerminalDriver
     private readonly TextWriter _output;
     private readonly bool _interactive;
     private readonly ColorMode _colorMode;
+    private readonly TuiMode _mode;
+    private readonly int _requestedInlineHeight;
+    private readonly Func<(int Width, int Height)>? _terminalSize;
+
+    // Inline mode. _blockRow and _blockColumn are the cursor inside the block, counted from its top row, so no screen
+    // position is needed. The block's height is fixed when it is reserved.
+    private int _inlineHeight;
+    private int _blockRow;
+    private int _blockColumn;
+    private bool _inlineOpen;
+
+    private CancellationToken _startToken;
+    private Action<Exception>? _onFault;
+    private CancellationTokenSource? _readerCts;
     private Task? _inputTask;
     private bool _cursorHidden;
     private bool _altScreenActive;
+    private bool _bracketedPaste;
     private Encoding? _originalOutputEncoding;
     private bool? _originalControlCAsInput;
 
@@ -28,6 +43,19 @@ internal sealed class TerminalDriver
     /// written, so the output stays clean. The profile also sets the colour mode: NO_COLOR removes colour, and a
     /// terminal without 24-bit colour gets the 256-colour palette.</summary>
     internal TerminalDriver(ChannelWriter<IMsg> writer, TextWriter output, TerminalProfile profile)
+        : this(writer, output, profile, TuiMode.FullScreen, 0, null)
+    {
+    }
+
+    /// <summary>As above, with the mode and the inline height. <paramref name="terminalSize"/> replaces the console's size
+    /// when it is given, so a test can fix the size.</summary>
+    internal TerminalDriver(
+        ChannelWriter<IMsg> writer,
+        TextWriter output,
+        TerminalProfile profile,
+        TuiMode mode,
+        int inlineHeight,
+        Func<(int Width, int Height)>? terminalSize)
     {
         _writer = writer;
         _output = output;
@@ -35,10 +63,14 @@ internal sealed class TerminalDriver
         _colorMode = !profile.SupportsColor ? ColorMode.None
             : profile.SupportsTrueColor ? ColorMode.TrueColor
             : ColorMode.Palette256;
+        _mode = mode;
+        _requestedInlineHeight = Math.Max(1, inlineHeight);
+        _inlineHeight = _requestedInlineHeight;
+        _terminalSize = terminalSize;
     }
 
-    /// <summary>Starts the input reader. An unexpected failure in it is passed to <paramref name="onFault"/>
-    /// (it used to end the task silently, which left the keyboard dead).</summary>
+    /// <summary>Takes the terminal and starts the input reader. An unexpected failure in the reader is passed to
+    /// <paramref name="onFault"/> (it used to end the task silently, which left the keyboard dead).</summary>
     public void Start(CancellationToken cancellationToken, Action<Exception>? onFault = null)
     {
         // A non-interactive terminal (output redirected, or TERM=dumb) gets no input reader and no console change. The
@@ -46,45 +78,15 @@ internal sealed class TerminalDriver
         if (!_interactive)
             return;
 
-        try { _originalOutputEncoding ??= Console.OutputEncoding; } catch (IOException) { }
-        try { Console.OutputEncoding = Encoding.UTF8; } catch (IOException) { }
-
-        // Without this, Ctrl+C fires the CLR's default SIGINT-style termination and bypasses
-        // Stop() entirely, leaving alt-screen mode and a hidden cursor active after the process
-        // exits. Only affects the managed Console.ReadKey fallback path — the native input loop
-        // (when available) is protected by clearing ENABLE_PROCESSED_INPUT in NativeConsole.
-        // The value it replaces is saved so Stop can put it back exactly.
-        try
-        {
-            _originalControlCAsInput ??= Console.TreatControlCAsInput;
-            Console.TreatControlCAsInput = true;
-        }
-        catch (IOException) { }
-
-        EnterAltScreen();
-        HideCursor();
-        EnableBracketedPaste();
-        _inputTask = Task.Run(async () =>
-        {
-            try
-            {
-                await RunInputLoopAsync(cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            catch (Exception ex)
-            {
-                onFault?.Invoke(ex);
-            }
-        }, cancellationToken);
+        _startToken = cancellationToken;
+        _onFault = onFault;
+        AcquireTerminal();
+        StartInputReader();
     }
 
     /// <summary>Whether this driver draws to a real terminal. When it does not, the app runs without rendering or
     /// reading the keyboard.</summary>
     internal bool IsInteractive => _interactive;
-
-    private bool _bracketedPaste;
 
     /// <summary>Asks the terminal to wrap pasted text in markers, so a paste arrives as one <see cref="PasteMsg"/> and
     /// not as one key per character. Terminals that do not know the mode ignore it.</summary>
@@ -110,16 +112,142 @@ internal sealed class TerminalDriver
     {
         // The input reader goes first. It can still set the console's input mode when it starts, so the restore below
         // must run after it, or the restore could be undone. The reader sees the cancellation within about 15 ms.
-        BestEffort(WaitForInputReader);
+        BestEffort(StopInputReader);
+        ReleaseTerminal();
+    }
 
-        // Each restoration step runs on its own. A step that throws must not stop the others, or a failed write
-        // could leave the cursor hidden or the console in raw input mode.
+    /// <summary>Gives the terminal up to another program: the input reader stops and the terminal is restored, as
+    /// <see cref="Stop"/> restores it. Nothing is drawn until <see cref="Resume"/>.</summary>
+    internal void Suspend()
+    {
+        BestEffort(StopInputReader);
+        ReleaseTerminal();
+    }
+
+    /// <summary>Takes the terminal back after <see cref="Suspend"/>. The alternate screen or the inline block is set up
+    /// again and the input reader restarts. The caller repaints, because the screen may have changed meanwhile.</summary>
+    internal void Resume()
+    {
+        if (!_interactive)
+            return;
+
+        AcquireTerminal();
+        StartInputReader();
+    }
+
+    /// <summary>Sets the terminal up for the app: the encoding, Ctrl+C, the screen or the inline block, and the cursor.</summary>
+    private void AcquireTerminal()
+    {
+        try { _originalOutputEncoding ??= Console.OutputEncoding; } catch (IOException) { }
+        try { Console.OutputEncoding = Encoding.UTF8; } catch (IOException) { }
+
+        // Without this, Ctrl+C fires the CLR's default SIGINT-style termination and bypasses
+        // Stop() entirely, leaving the cursor hidden and the screen changed after the process
+        // exits. Only affects the managed Console.ReadKey fallback path — the native input loop
+        // (when available) is protected by clearing ENABLE_PROCESSED_INPUT in NativeConsole.
+        // The value it replaces is saved so Stop can put it back exactly.
+        try
+        {
+            _originalControlCAsInput ??= Console.TreatControlCAsInput;
+            Console.TreatControlCAsInput = true;
+        }
+        catch (IOException) { }
+
+        if (_mode == TuiMode.FullScreen)
+            EnterAltScreen();
+        else
+            ReserveInlineBlock();
+
+        HideCursor();
+        EnableBracketedPaste();
+    }
+
+    /// <summary>Puts the terminal back the way the app found it. Every step runs on its own, so a step that throws does not
+    /// stop the others. A failed write could otherwise leave the cursor hidden or the console in raw input mode.</summary>
+    private void ReleaseTerminal()
+    {
         BestEffort(ShowCursor);
         BestEffort(DisableBracketedPaste);
-        BestEffort(ExitAltScreen);
+        BestEffort(LeaveViewport);
         BestEffort(NativeConsole.RestoreMode);
         BestEffort(RestoreOutputEncoding);
         BestEffort(RestoreControlCAsInput);
+    }
+
+    /// <summary>Reserves the inline block: rows below the cursor, so the block can be drawn without scrolling past what is
+    /// reserved. The rows are made by line feeds, then the cursor goes back up to the block's top row. If the screen had to
+    /// scroll to make room, the cursor still lands on the block's top row.</summary>
+    private void ReserveInlineBlock()
+    {
+        var (_, terminalHeight) = TerminalSize();
+        _inlineHeight = Math.Clamp(_requestedInlineHeight, 1, Math.Max(1, terminalHeight));
+
+        var rowsBelow = _inlineHeight - 1;
+        var sb = new StringBuilder();
+        for (var i = 0; i < rowsBelow; i++)
+            sb.Append("\r\n");
+        if (rowsBelow > 0)
+            sb.Append(Esc).Append('[').Append(rowsBelow).Append('A');
+        sb.Append('\r');
+
+        _output.Write(sb.ToString());
+        _blockRow = 0;
+        _blockColumn = 0;
+        _inlineOpen = true;
+    }
+
+    /// <summary>Leaves the inline block with the cursor on a fresh line below it. The block stays on screen, in the scrollback.
+    /// Full-screen mode leaves the alternate screen instead.</summary>
+    private void LeaveViewport()
+    {
+        if (_mode == TuiMode.FullScreen)
+        {
+            ExitAltScreen();
+            return;
+        }
+
+        if (!_inlineOpen)
+            return;
+
+        var rowsBelow = _inlineHeight - 1 - _blockRow;
+        var sb = new StringBuilder();
+        if (rowsBelow > 0)
+            sb.Append(Esc).Append('[').Append(rowsBelow).Append('B');
+        sb.Append("\r\n");
+
+        _output.Write(sb.ToString());
+        _inlineOpen = false;
+        _blockRow = 0;
+        _blockColumn = 0;
+    }
+
+    private void StartInputReader()
+    {
+        _readerCts = CancellationTokenSource.CreateLinkedTokenSource(_startToken);
+        var token = _readerCts.Token;
+        var onFault = _onFault;
+        _inputTask = Task.Run(async () =>
+        {
+            try
+            {
+                await RunInputLoopAsync(token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                onFault?.Invoke(ex);
+            }
+        }, token);
+    }
+
+    /// <summary>Stops the input reader and waits up to half a second for it to exit. The timeout keeps a reader that is stuck
+    /// in a native call from hanging shutdown; the restore still runs after it.</summary>
+    private void StopInputReader()
+    {
+        _readerCts?.Cancel();
+        _inputTask?.Wait(TimeSpan.FromMilliseconds(500));
     }
 
     /// <summary>Start switches the console to UTF-8. The shell that launched the app keeps that code page, so the
@@ -138,13 +266,6 @@ internal sealed class TerminalDriver
             Console.TreatControlCAsInput = original;
     }
 
-    /// <summary>Waits for the input reader to exit, up to half a second. The timeout keeps a reader that is stuck
-    /// in a native call from hanging shutdown; the restore still runs after it.</summary>
-    private void WaitForInputReader()
-    {
-        _inputTask?.Wait(TimeSpan.FromMilliseconds(500));
-    }
-
     private static void BestEffort(Action step)
     {
         try
@@ -157,8 +278,19 @@ internal sealed class TerminalDriver
         }
     }
 
+    /// <summary>The size the app draws into. In inline mode the width is the terminal's and the height is the block's.</summary>
     public (int Width, int Height) CurrentSize()
     {
+        var (width, height) = TerminalSize();
+        return _mode == TuiMode.Inline ? (width, _inlineHeight) : (width, height);
+    }
+
+    /// <summary>The terminal's own size, whatever the mode.</summary>
+    private (int Width, int Height) TerminalSize()
+    {
+        if (_terminalSize is not null)
+            return _terminalSize();
+
         if (NativeConsole.TryGetWindowSize(out var nativeWidth, out var nativeHeight))
             return (Math.Max(1, nativeWidth), Math.Max(1, nativeHeight));
 
@@ -177,22 +309,61 @@ internal sealed class TerminalDriver
         if (!_interactive)
             return;
 
-        var sequence = AnsiWriter.BuildPatches(patches, _colorMode);
-        if (sequence.Length > 0)
-            _output.Write(sequence);
+        if (_mode == TuiMode.FullScreen)
+        {
+            var sequence = AnsiWriter.BuildPatches(patches, _colorMode);
+            if (sequence.Length > 0)
+                _output.Write(sequence);
+            return;
+        }
+
+        // Inline: the moves are relative to the cursor, which is tracked inside the block.
+        if (!_inlineOpen)
+            return;
+
+        var row = _blockRow;
+        var column = _blockColumn;
+        var sequenceInline = AnsiWriter.BuildInlinePatches(patches, _colorMode, ref row, ref column);
+        _blockRow = row;
+        _blockColumn = column;
+        if (sequenceInline.Length > 0)
+            _output.Write(sequenceInline);
     }
 
     /// <summary>Hard-clears the real screen. Cell-diff patches alone assume the terminal's actual
     /// contents match what we last painted, and that assumption doesn't hold across a resize —
     /// buffer reallocation/reflow on the terminal side isn't guaranteed to line up with our diff
     /// model, so stale glyphs can survive in cells the new frame doesn't happen to touch. Called
-    /// once whenever <see cref="TuiApp"/> detects a size change, before the next full repaint.</summary>
+    /// once whenever <see cref="TuiApp"/> detects a size change, before the next full repaint. In inline mode only the
+    /// rows of the block are cleared, so the scrollback above it is kept.</summary>
     public void Clear()
     {
         if (!_interactive)
             return;
 
-        _output.Write(Esc + "[2J" + Esc + "[3J" + Esc + "[H");
+        if (_mode == TuiMode.FullScreen)
+        {
+            _output.Write(Esc + "[2J" + Esc + "[3J" + Esc + "[H");
+            return;
+        }
+
+        if (!_inlineOpen)
+            return;
+
+        var sb = new StringBuilder();
+        if (_blockRow > 0)
+            sb.Append(Esc).Append('[').Append(_blockRow).Append('A');
+        sb.Append('\r');
+        for (var row = 0; row < _inlineHeight; row++)
+        {
+            sb.Append(Esc).Append("[2K");
+            if (row < _inlineHeight - 1)
+                sb.Append(Esc).Append("[1B").Append('\r');
+        }
+
+        _output.Write(sb.ToString());
+        _blockRow = _inlineHeight - 1;
+        _blockColumn = 0;
     }
 
     public void HideCursor()
@@ -250,7 +421,9 @@ internal sealed class TerminalDriver
         // input queue. NativeConsole owns both key and mouse decoding when it's available;
         // Console.ReadKey remains as a keyboard-only fallback for anywhere the native calls
         // don't work (non-Windows, non-console stdin, sandboxed environments, etc.).
-        if (NativeConsole.TryEnableMouseInput())
+        // Inline mode uses the fallback: its mouse positions would be screen positions that the block cannot map, and the
+        // native reader would turn off QuickEdit, so the user could not select text from the scrollback.
+        if (_mode == TuiMode.FullScreen && NativeConsole.TryEnableMouseInput())
             await RunNativeInputLoopAsync(cancellationToken).ConfigureAwait(false);
         else
             await RunFallbackKeyInputLoopAsync(cancellationToken).ConfigureAwait(false);
