@@ -79,6 +79,13 @@ public sealed class CellBuffer
         if (this[x, y].Rune == TextWidth.WideContinuation && rune != TextWidth.WideContinuation && x > 0)
             this[x - 1, y] = this[x - 1, y] with { Rune = new Rune(' ') };
 
+        // The mirror case: a narrow rune over the left half of a wide glyph leaves its right half behind as a
+        // continuation that nothing draws, so the buffer would describe a glyph that is no longer there. The right half
+        // is blanked instead, and the next diff repaints it.
+        if (rune != TextWidth.WideContinuation && TextWidth.RuneWidth(rune) != 2 && x + 1 < Width &&
+            this[x + 1, y].Rune == TextWidth.WideContinuation)
+            this[x + 1, y] = this[x + 1, y] with { Rune = new Rune(' ') };
+
         this[x, y] = new Cell(rune, style);
     }
 
