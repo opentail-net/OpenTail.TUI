@@ -14,7 +14,9 @@ internal enum ColorMode
 /// (style) sequences are skipped when the style hasn't changed since the last patch written.</summary>
 internal static class AnsiWriter
 {
-    private const string Esc = "";
+    // ESC (U+001B) starts every control sequence. It is written as an escape, not a literal control character, so it
+    // cannot disappear from the source the way a pasted one did in d897efd.
+    private const string Esc = "\u001b";
 
     // The xterm 256-colour palette: a 6x6x6 colour cube (indices 16-231) and a grayscale ramp (232-255).
     private static readonly int[] CubeLevels = { 0, 95, 135, 175, 215, 255 };

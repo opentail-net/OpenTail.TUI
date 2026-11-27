@@ -155,7 +155,7 @@ public class ClusterTests
 
         // The heart takes columns 1 and 2, so 'x' follows it with no cursor move.
         Assert.Contains("❤️x", output, StringComparison.Ordinal);
-        Assert.DoesNotContain("[1;3H", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u001b[1;3H", output, StringComparison.Ordinal);
     }
 }
 

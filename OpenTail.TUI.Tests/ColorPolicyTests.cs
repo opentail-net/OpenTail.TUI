@@ -48,7 +48,7 @@ public class ColorPolicyTests
 
         var output = Ansi(style, "None");
 
-        Assert.Contains("[1m", output, StringComparison.Ordinal);
+        Assert.Contains("\u001b[1m", output, StringComparison.Ordinal);
         Assert.DoesNotContain("38;", output, StringComparison.Ordinal);
         Assert.DoesNotContain("48;", output, StringComparison.Ordinal);
     }

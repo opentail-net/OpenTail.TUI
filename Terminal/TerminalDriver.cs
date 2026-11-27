@@ -6,7 +6,7 @@ namespace OpenTail.TUI.Terminal;
 /// start and restores the caller's original screen content at stop.</summary>
 internal sealed class TerminalDriver
 {
-    private const string Esc = "";
+    private const string Esc = "\u001b";
 
     private readonly ChannelWriter<IMsg> _writer;
     private readonly TextWriter _output;
