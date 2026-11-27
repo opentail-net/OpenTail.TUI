@@ -45,6 +45,8 @@ without a real terminal.
 | A breadcrumb trail (`Home > Settings > Profile`) | `Breadcrumbs(path, ...)`; hit-test a click with `Breadcrumbs.HitTest(area, path, separator, clickX)` — clicking segment `i` means "go up to this level," i.e. the caller truncates its own path/state to `i + 1` entries, same as a native breadcrumb; the widget only reports which segment was clicked |
 | Tab headers with an active tab | `Tabs(titles, activeIndex, ...)` |
 | An expand/collapse section with nested content | `Collapsible(title, expanded, content, ...)` — content is any `IWidget` |
+| A diff with a tinted row for each added and removed line, line numbers, folded unchanged context, and a height cap | `DiffBlock(lines, theme, DiffOptions)` — `RowBackground` tints added and removed rows (derived from the theme's success and error colours; override with `AddedBackground` / `RemovedBackground`); `ContextLines` folds unchanged runs and keeps N lines beside each change; `MaxRows` caps the height behind a "… N more rows" footer. The caller owns `ExpandedFolds` and `ShowAllRows` and flips them on `FoldAt(...)` / `IsMoreAt(...)` clicks. A one-line header summary: `DiffBlock.Describe(summary)`, e.g. "Added 9 lines, removed 2 lines" |
+| Long text that shows its first lines and an expandable "… +N lines" footer | `FoldedText(lines, maxLines, expanded, ...)` — the caller flips `expanded` when `IsFooterAt(area, y)` reports a click |
 | A centered empty/loading/error state with optional message and action hint | `Placeholder(title, message, theme, kind, actionHint)` — keeps empty panels and transient states visually consistent without hand-centering strings |
 
 ## Lists, tables & trees
