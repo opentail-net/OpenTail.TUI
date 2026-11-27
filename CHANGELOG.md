@@ -4,7 +4,7 @@ All notable changes to OpenTail.TUI. Versions follow the git tags (`vMAJOR.MINOR
 platform limits that are still open are listed in the README under
 [Platform notes and known limits](README.md#platform-notes-and-known-limits).
 
-## Unreleased (since v1.0.1)
+## 1.1.0 (changes since v1.0.1)
 
 ### Added
 
