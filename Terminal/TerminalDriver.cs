@@ -41,23 +41,25 @@ internal sealed class TerminalDriver
     /// (it used to end the task silently, which left the keyboard dead).</summary>
     public void Start(CancellationToken cancellationToken, Action<Exception>? onFault = null)
     {
-        if (_interactive)
-        {
-            try { _originalOutputEncoding ??= Console.OutputEncoding; } catch (IOException) { }
-            try { Console.OutputEncoding = Encoding.UTF8; } catch (IOException) { }
+        // A non-interactive terminal (output redirected, or TERM=dumb) gets no input reader and no console change. The
+        // reader would take the keyboard for an app that draws nothing, and it would change the console's input mode.
+        if (!_interactive)
+            return;
 
-            // Without this, Ctrl+C fires the CLR's default SIGINT-style termination and bypasses
-            // Stop() entirely, leaving alt-screen mode and a hidden cursor active after the process
-            // exits. Only affects the managed Console.ReadKey fallback path — the native input loop
-            // (when available) is protected by clearing ENABLE_PROCESSED_INPUT in NativeConsole.
-            // The value it replaces is saved so Stop can put it back exactly.
-            try
-            {
-                _originalControlCAsInput ??= Console.TreatControlCAsInput;
-                Console.TreatControlCAsInput = true;
-            }
-            catch (IOException) { }
+        try { _originalOutputEncoding ??= Console.OutputEncoding; } catch (IOException) { }
+        try { Console.OutputEncoding = Encoding.UTF8; } catch (IOException) { }
+
+        // Without this, Ctrl+C fires the CLR's default SIGINT-style termination and bypasses
+        // Stop() entirely, leaving alt-screen mode and a hidden cursor active after the process
+        // exits. Only affects the managed Console.ReadKey fallback path — the native input loop
+        // (when available) is protected by clearing ENABLE_PROCESSED_INPUT in NativeConsole.
+        // The value it replaces is saved so Stop can put it back exactly.
+        try
+        {
+            _originalControlCAsInput ??= Console.TreatControlCAsInput;
+            Console.TreatControlCAsInput = true;
         }
+        catch (IOException) { }
 
         EnterAltScreen();
         HideCursor();
@@ -76,6 +78,10 @@ internal sealed class TerminalDriver
             }
         }, cancellationToken);
     }
+
+    /// <summary>Whether this driver draws to a real terminal. When it does not, the app runs without rendering or
+    /// reading the keyboard.</summary>
+    internal bool IsInteractive => _interactive;
 
     public void Stop()
     {

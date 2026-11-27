@@ -18,7 +18,8 @@ public class TerminalStopTests
             null,
             new[] { typeof(ChannelWriter<IMsg>), typeof(TextWriter), typeof(TerminalProfile) },
             null)!;
-        var profile = new TerminalProfile(false, false, true, false, false);
+        // Start only launches the reader for an interactive terminal, so this test needs one to have a reader to wait for.
+        var profile = TuiAppFactory.Interactive;
         var driver = ctor.Invoke(new object[] { Channel.CreateUnbounded<IMsg>().Writer, new StringWriter(), profile });
 
         using var cancel = new CancellationTokenSource();

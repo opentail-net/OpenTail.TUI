@@ -194,7 +194,9 @@ public class ReviewFixTests
     [Fact]
     public async Task RunAsync_ViewFailure_StopsTheAppAndWrapsTheFailure()
     {
-        var run = new TuiApp(new FailingModel(FailAt.View)).RunAsync(TestContext.Current.CancellationToken);
+        // The render loop runs only for an interactive terminal, so the View failure needs one. Output goes to a StringWriter.
+        var run = TuiAppFactory.Create(new FailingModel(FailAt.View), TuiAppFactory.Interactive, new StringWriter())
+            .RunAsync(TestContext.Current.CancellationToken);
 
         var finished = await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken));
 

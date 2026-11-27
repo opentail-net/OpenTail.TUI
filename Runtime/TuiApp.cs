@@ -32,7 +32,17 @@ public sealed class TuiApp
     // 1 while an app owns the terminal. Process-wide, because the console mode it saves and restores is too.
     private static int _runningApps;
 
+    // 1 once RunAsync has been called. An instance runs once: its cancellation source is cancelled when the run ends.
+    private int _started;
+
     public TuiApp(IModel initialModel, Color? canvasBackground = null)
+        : this(initialModel, canvasBackground, TerminalProfile.Current(), Console.Out)
+    {
+    }
+
+    /// <summary>Takes the terminal profile and the output from the caller. Tests use it to run an app without a real
+    /// console. When the profile is not interactive, the app renders nothing and reads no keys.</summary>
+    internal TuiApp(IModel initialModel, Color? canvasBackground, TerminalProfile profile, TextWriter output)
     {
         _canvasBackground = canvasBackground;
         _channel = Channel.CreateUnbounded<IMsg>(new UnboundedChannelOptions
@@ -41,7 +51,7 @@ public sealed class TuiApp
             SingleWriter = false,
         });
         _loop = new MessageLoop(initialModel, _channel.Reader, _channel.Writer);
-        _driver = new TerminalDriver(_channel.Writer);
+        _driver = new TerminalDriver(_channel.Writer, output, profile);
         _resizePoller = new ResizePoller(_channel.Writer, _driver);
     }
 
@@ -49,6 +59,12 @@ public sealed class TuiApp
 
     public async Task RunAsync(CancellationToken cancellationToken = default)
     {
+        // Running the same instance again would find its source already cancelled and return at once, without a
+        // word. It is refused instead.
+        if (Interlocked.Exchange(ref _started, 1) != 0)
+            throw new InvalidOperationException(
+                "This TuiApp has already run. Each instance runs once; create a new one to run again.");
+
         // A process has one terminal. The native input reader and the saved console mode are process-wide, so a second
         // app would overwrite the first one's saved mode and fight it for keys. The second app is refused instead.
         if (Interlocked.CompareExchange(ref _runningApps, 1, 0) != 0)
@@ -76,13 +92,18 @@ public sealed class TuiApp
             // Everything that changes terminal state runs inside this try, so the finally below
             // restores it even when the model's Init or the driver's startup throws.
             _driver.Start(token, Fail);
-            _resizePoller.Start(token);
+
+            // Resizing and painting draw to the terminal, so they run only when there is one. The model still gets its
+            // Init command and its messages either way.
+            if (_driver.IsInteractive)
+                _resizePoller.Start(token);
 
             var initCmd = _loop.Start();
             if (initCmd is not null)
                 _loop.RunCommand(initCmd, token);
 
-            renderTask = RunRenderLoopAsync(token);
+            if (_driver.IsInteractive)
+                renderTask = RunRenderLoopAsync(token);
 
             await foreach (var msg in _channel.Reader.ReadAllAsync(token).ConfigureAwait(false))
             {
