@@ -1,7 +1,7 @@
 # OpenTail.TUI
 
 [![NuGet](https://img.shields.io/nuget/v/OpenTail.TUI.svg)](https://www.nuget.org/packages/OpenTail.TUI)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4.svg)
 
 **A modern, reactive, Elm-architecture terminal UI framework for .NET.**
@@ -138,7 +138,7 @@ These helpers do not own your application policy. They centralize the terminal-s
 
 ## License
 
-[MIT](LICENSE) — see the LICENSE file for details.
+[Apache 2.0](LICENSE) — see the LICENSE file for details.
 
 ## Inspiration
 
