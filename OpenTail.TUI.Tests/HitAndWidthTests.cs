@@ -163,3 +163,40 @@ public class HitTestAgreementTests
         Assert.Null(Breadcrumbs.HitTest(area, path, " > ", 21));
     }
 }
+
+// Directional overrides and isolates can reorder the text after them on a terminal, so they are never written.
+// The left-to-right mark and other needed marks still are.
+public class DirectionalControlTests
+{
+    [Fact]
+    public void RightToLeftOverride_IsNotWrittenIntoTheText()
+    {
+        var buffer = new CellBuffer(6, 1);
+
+        buffer.SetText(0, 0, "a‮b", Style.Default, 6);
+
+        Assert.Null(buffer[0, 0].Marks);
+        Assert.Equal('b', buffer[1, 0].Rune.Value);
+    }
+
+    [Fact]
+    public void Isolates_AreDropped()
+    {
+        var buffer = new CellBuffer(6, 1);
+
+        buffer.SetText(0, 0, "⁦x⁩", Style.Default, 6);
+
+        Assert.Equal('x', buffer[0, 0].Rune.Value);
+        Assert.Null(buffer[0, 0].Marks);
+    }
+
+    [Fact]
+    public void LeftToRightMark_IsKept()
+    {
+        var buffer = new CellBuffer(6, 1);
+
+        buffer.SetText(0, 0, "a‎", Style.Default, 6);
+
+        Assert.Equal("‎", buffer[0, 0].Marks);
+    }
+}

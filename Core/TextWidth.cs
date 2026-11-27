@@ -12,6 +12,13 @@ public static class TextWidth
     /// skips these — the wide glyph painted in the preceding cell already occupies the column.</summary>
     public static readonly Rune WideContinuation = new(0);
 
+    /// <summary>The bidirectional embedding, override and isolate controls (U+202A–U+202E, U+2066–U+2069). They take no
+    /// width, so without this check they would be kept as marks and written to the terminal, where a right-to-left
+    /// override can make the text after it read as something else. Joiners and the LRM and RLM marks are not included;
+    /// they are needed for correct shaping of mixed-direction text.</summary>
+    public static bool IsDirectionalControl(Rune rune) =>
+        rune.Value is >= 0x202A and <= 0x202E or >= 0x2066 and <= 0x2069;
+
     public static int RuneWidth(Rune rune)
     {
         if (rune.Value == 0)

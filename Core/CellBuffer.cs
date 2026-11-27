@@ -100,6 +100,10 @@ public sealed class CellBuffer
 
         foreach (var rune in text.EnumerateRunes())
         {
+            // Directional overrides and isolates are dropped, not drawn: see TextWidth.IsDirectionalControl.
+            if (TextWidth.IsDirectionalControl(rune))
+                continue;
+
             var width = TextWidth.RuneWidth(rune);
             if (width == 0)
             {

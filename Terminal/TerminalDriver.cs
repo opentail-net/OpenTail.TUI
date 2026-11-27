@@ -15,6 +15,7 @@ internal sealed class TerminalDriver
     private bool _cursorHidden;
     private bool _altScreenActive;
     private Encoding? _originalOutputEncoding;
+    private bool? _originalControlCAsInput;
 
     public TerminalDriver(ChannelWriter<IMsg> writer)
         : this(writer, Console.Out, TerminalProfile.Current().IsInteractive)
@@ -44,7 +45,13 @@ internal sealed class TerminalDriver
             // Stop() entirely, leaving alt-screen mode and a hidden cursor active after the process
             // exits. Only affects the managed Console.ReadKey fallback path — the native input loop
             // (when available) is protected by clearing ENABLE_PROCESSED_INPUT in NativeConsole.
-            try { Console.TreatControlCAsInput = true; } catch (IOException) { }
+            // The value it replaces is saved so Stop can put it back exactly.
+            try
+            {
+                _originalControlCAsInput ??= Console.TreatControlCAsInput;
+                Console.TreatControlCAsInput = true;
+            }
+            catch (IOException) { }
         }
 
         EnterAltScreen();
@@ -77,7 +84,7 @@ internal sealed class TerminalDriver
         BestEffort(ExitAltScreen);
         BestEffort(NativeConsole.RestoreMode);
         BestEffort(RestoreOutputEncoding);
-        BestEffort(() => Console.TreatControlCAsInput = false);
+        BestEffort(RestoreControlCAsInput);
     }
 
     /// <summary>Start switches the console to UTF-8. The shell that launched the app keeps that code page, so the
@@ -86,6 +93,14 @@ internal sealed class TerminalDriver
     {
         if (_originalOutputEncoding is { } original)
             Console.OutputEncoding = original;
+    }
+
+    /// <summary>Puts back the Ctrl+C setting the console had before Start. Restoring it unconditionally used to change
+    /// a console that the app had never touched, which was the case for an app embedded in a larger process.</summary>
+    private void RestoreControlCAsInput()
+    {
+        if (_originalControlCAsInput is { } original)
+            Console.TreatControlCAsInput = original;
     }
 
     /// <summary>Waits for the input reader to exit, up to half a second. The timeout keeps a reader that is stuck

@@ -89,10 +89,15 @@ internal static partial class NativeConsole
         }
     }
 
+    /// <summary>Restores the input mode saved by <see cref="TryEnableMouseInput"/>, then forgets it. Forgetting matters:
+    /// the next session must capture a fresh mode, and must not restore a snapshot left over from this one.</summary>
     public static void RestoreMode()
     {
         if (_modeCaptured && _inputHandle != nint.Zero)
             SetConsoleMode(_inputHandle, _originalMode);
+
+        _modeCaptured = false;
+        _inputHandle = nint.Zero;
     }
 
     public static bool TryGetWindowSize(out int width, out int height)
