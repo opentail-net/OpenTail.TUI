@@ -16,5 +16,8 @@ IModel model = args.Contains("submodel", StringComparer.OrdinalIgnoreCase)
     ? SubModelDemo.Initial()
     : DemoModel.Initial();
 
-var app = new TuiApp(model);
+// --inline draws the demo in a block of 12 rows below the cursor, so the output above it stays in the scrollback.
+var app = args.Contains("--inline", StringComparer.OrdinalIgnoreCase)
+    ? new TuiApp(model, TuiMode.Inline, inlineHeight: 12)
+    : new TuiApp(model);
 await app.RunAsync();

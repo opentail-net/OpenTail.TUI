@@ -76,9 +76,10 @@ without a real terminal.
 
 | Need | Use |
 |---|---|
-| A single-line text field (cursor, selection-free editing) | `TextInputState` (pure key-handling: arrows/Home/End/Backspace/Delete, Unicode grapheme-aware) + `TextInput(state, style, cursorStyle)`; hit-test clicks with `TextInput.HitTest(area, state, clickX)` |
+| A single-line text field (cursor, selection, paste) | `TextInputState` (pure key-handling: arrows, Shift+arrows and Ctrl+A to select, Home/End, Backspace/Delete, Unicode grapheme-aware; `Insert(text)` for pasted text; `SelectedText`) + `TextInput(state, style, cursorStyle)`; hit-test clicks with `TextInput.HitTest(area, state, clickX)`. Copy, cut and paste: model commands `Cmds.SetClipboard(clipboard, text)` and `Cmds.ReadClipboardAsPaste(clipboard)` (see "Reaching outside the terminal") |
 | A multi-line text field | `TextAreaState` (adds Up/Down/Enter to `TextInputState`'s key handling, lines delimited by `'\n'`) + `TextArea(state, style, cursorStyle)` |
-| A labeled settings/form panel composed from existing input widgets, with focus marker, help text, validation errors, disabled labels, and field hit-testing | `FormLayout(fields, state, theme)` — each `FormField(label, editor, help?, error?, disabled?)` accepts any `IWidget`; `FormState` owns focus movement |
+| A labeled settings/form panel composed from existing input widgets, with focus marker, help text, validation errors, disabled labels, and field hit-testing | `FormLayout(fields, focus, theme)` — each `FormField(label, editor, help?, error?, disabled?, id?)` accepts any `IWidget`. The focus is a `FocusRing` the model owns: `FormLayout.CreateFocus(fields)`, `FormLayout.MoveFocus(ring, key)` for Tab and Shift+Tab, `FormLayout.Click(ring, fields, area, rowGap, x, y)`. The older `FormLayout(fields, FormState, theme)` still works |
+| A form of single-line text fields the model keeps as one value: focus, typing, paste, selection, copy and cut | `FormInputs.Create(new[] { new FormInputField(id, label, value) })`; in `Update`, `Inputs = Inputs.Update(msg)` (Tab moves focus, keys and paste go to the focused field); in `View`, `new FormLayout(Inputs.Fields(theme), Inputs.Focus, theme).Render(area, buffer)`; `Inputs.ValueOf(id)`, `Inputs.SelectedText`, `Inputs.Cut()` |
 
 ## Progress, status & charts
 
@@ -93,7 +94,7 @@ without a real terminal.
 | A compact status/usage dashboard with label/value/detail rows and optional gauges | `MetricGrid(metrics, theme)` — `MetricItem(label, value, state, fraction?, detail?)` plus `MetricGrid.Summarize(metrics)` for overall health; hit-test metric rows with `MetricGrid.HitTest(...)` |
 | A bar chart | `BarChart(data, ...)` — `BarData(label, value)` |
 | A compact inline trend chart | `Sparkline(data, style, min?, max?)` |
-| A month calendar grid | `Calendar(date, ...)` |
+| A month calendar grid | `Calendar(date, ...)` — the week starts on Sunday. Month and day names follow the culture passed as the last argument, or the current culture: `Calendar(date, culture: CultureInfo.GetCultureInfo("de-DE"))` |
 | A traffic-light color for a pass/fail ratio (all/some/none passed) | `Theme.ForRatio(passed, total)` on your `Theme` instance — don't write another `passed == total ? Success : ...` ternary chain |
 
 ## Toggles & sliders
@@ -143,6 +144,8 @@ without a real terminal.
 | A clickable hyperlink | `Link` — see "Text & typography" above |
 | A clickable folder path that opens in the OS file manager | `Link.TryOpenFolder(path)` — see "Text & typography" above |
 | A real OS desktop notification (Action Center / Notification Center / libnotify) — not a panel drawn in the terminal | `SystemNotification.Show(title, message)` — visible even if the terminal window isn't focused; returns false rather than throwing on any failure (unsupported platform, missing `notify-send`, Focus Assist silently swallowing it) |
+| Pick a folder with the Windows folder dialog | `WindowsFolderPicker.Pick(initialPath)` waits for the user; `WindowsFolderPicker.PickAsync(initialPath)` keeps the calling thread free. Both return `null` only when the user cancels, and any other failure is thrown. Windows only: call it behind `OperatingSystem.IsWindows()` |
+| Copy text to, or read it from, the clipboard from a terminal app | `TerminalClipboard(output, policy?)`, an `IClipboard`. On Windows it uses the system clipboard; elsewhere it sends OSC 52, which asks the terminal to copy the text. OSC 52 is off over SSH (`SSH_CONNECTION`, `SSH_CLIENT`, `SSH_TTY` set) unless `new ClipboardPolicy(Osc52Mode.Enabled)`. Reading uses the system clipboard only, so on Linux and macOS there is no read yet |
 
 ## Core primitives (`OpenTail.TUI.Core`)
 
@@ -162,6 +165,12 @@ without a real terminal.
 | Run several commands concurrently / in sequence | `Cmds.Batch(cmd1, cmd2, ...)` / `Cmds.Sequence(...)` |
 | Fire a message after a delay, or repeatedly | `Cmds.Tick(delay, t => msg)` |
 | Quit the app | `Cmds.Quit()` |
+| Copy text to the clipboard, or read the clipboard into a paste, from a model's `Update` | `Cmds.SetClipboard(clipboard, text)` produces no message; `Cmds.ReadClipboardAsPaste(clipboard)` produces a `PasteMsg`. A failure reaches the model as `CommandFailedMsg` |
+| Pasted text as one message, not one key per character | `PasteMsg(Text)`. Linux and macOS read bracketed paste from the raw keyboard. Windows still delivers a paste as key messages, which is a stated limit |
+| Draw in a block below the cursor, keeping the shell's output above it | `new TuiApp(model, TuiMode.Inline, inlineHeight: 10)`. Keys work; the mouse does not, because the block's place on screen is not tracked. `TuiMode.FullScreen` is the default |
+| Give the terminal to another program (an editor, a shell), then take it back | `await app.SuspendAsync(async ct => ...)`. Nothing is drawn while it runs, and the screen is repainted afterwards |
+| Test a whole screen without a terminal | `TuiTestHost(model, width, height)` with `Send`, `Resize`, `Render()`, `Frame` (the cells), `LastOutput` (the bytes a terminal would receive) and `DrainPending()` |
+| Focus as model state: tab order, disabled controls, a modal trap | `FocusRing.Create(ids)` with `Next`, `Previous`, `Focus(id)`, `SetEnabled(id, enabled)` and `Restrict(ids)`. An immutable value the model stores |
 
 ---
 

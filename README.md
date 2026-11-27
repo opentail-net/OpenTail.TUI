@@ -35,6 +35,7 @@ Targets **.NET 10** and is AOT-compatible.
   See **[WIDGETS.md](WIDGETS.md)** for the full catalog, organized by the problem each widget solves rather than alphabetically.
 - 🎨 **Rich Styling**: First-class support for `Color` structures and `Style` components, gracefully degrading to standard console colors if modern virtual terminal sequences are unsupported.
 - 🧵 **Thread Safe**: `Published<T>` gives a background task a lock-free way to hand live progress to the render loop, so a long-running operation never needs a hand-rolled lock around state the view also reads.
+- ⌨️ **Terminal Input & Output**: On Linux and macOS, keys are read as bytes, so a paste arrives as one `PasteMsg` and Alt+letter keeps its modifier (Windows still delivers paste as keys). `TuiMode.Inline` draws in a block below the cursor, `SuspendAsync` hands the terminal to an editor and takes it back, `FocusRing` and `FormInputs` handle focus and text fields, and `TuiTestHost` tests a whole screen without a terminal.
 - 🧭 **CLI App Primitives**: Higher-level helpers cover command palettes, keyboard routing, filtered lists, approval prompts, transcript panes, diagnostic findings, diff blocks, form rows, and terminal capability fallbacks, so screens can share the boring-but-error-prone layout and state math.
 
 ## Quick Start
