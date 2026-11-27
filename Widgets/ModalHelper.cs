@@ -13,8 +13,10 @@ public static class ModalHelper
         x = Math.Max(container.X, x);
         y = Math.Max(container.Y, y);
         
-        int actualWidth = Math.Min(container.Width, width);
-        int actualHeight = Math.Min(container.Height, height);
+        // Never negative: a container narrower than the requested modal gives an empty rect, not a
+        // negative size that later fails when the canvas is filled.
+        int actualWidth = Math.Max(0, Math.Min(container.Width, width));
+        int actualHeight = Math.Max(0, Math.Min(container.Height, height));
 
         return new Rect(x, y, actualWidth, actualHeight);
     }
@@ -37,9 +39,13 @@ public static class ModalHelper
     /// caller just needs to paint the canvas — no re-centering.</summary>
     public static void Fill(Rect area, Style fillStyle, CellBuffer buffer)
     {
-        var blank = new string(' ', area.Width);
+        var width = Math.Max(0, area.Width);
+        if (width == 0)
+            return;
+
+        var blank = new string(' ', width);
         for (var row = 0; row < area.Height; row++)
-            buffer.SetText(area.X, area.Y + row, blank, fillStyle, area.Width);
+            buffer.SetText(area.X, area.Y + row, blank, fillStyle, width);
     }
 
     public static void RenderShadow(Rect popupRect, CellBuffer buffer)

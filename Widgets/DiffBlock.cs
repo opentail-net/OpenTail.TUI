@@ -40,22 +40,41 @@ public sealed class DiffBlock(
         var result = new List<DiffLine>();
         var oldLine = 0;
         var newLine = 0;
+        // Lines the current hunk still owes on each side, taken from its "@@ -a,b +c,d @@" header.
+        var oldLeft = 0;
+        var newLeft = 0;
 
         foreach (var rawLine in SplitLines(diff))
         {
             var line = rawLine.TrimEnd('\r');
             if (line.StartsWith("@@", StringComparison.Ordinal))
             {
-                ParseHunk(line, out oldLine, out newLine);
+                ParseHunk(line, out oldLine, out newLine, out oldLeft, out newLeft);
                 result.Add(new DiffLine(DiffLineKind.Hunk, line));
                 continue;
             }
 
-            if (line.StartsWith("+++", StringComparison.Ordinal) ||
-                line.StartsWith("---", StringComparison.Ordinal) ||
-                line.StartsWith("diff ", StringComparison.Ordinal) ||
-                line.StartsWith("index ", StringComparison.Ordinal) ||
+            // These can never be content, so they are headers wherever they appear.
+            if (line.StartsWith("diff ", StringComparison.Ordinal))
+            {
+                oldLeft = 0;
+                newLeft = 0;
+                result.Add(new DiffLine(DiffLineKind.Header, line));
+                continue;
+            }
+
+            if (line.StartsWith("index ", StringComparison.Ordinal) ||
                 line.StartsWith("\\ ", StringComparison.Ordinal))
+            {
+                result.Add(new DiffLine(DiffLineKind.Header, line));
+                continue;
+            }
+
+            // Inside a hunk, "---" and "+++" are removed or added lines whose text begins with "--" or
+            // "++" (a removed markdown rule, for example). They are file headers only between hunks.
+            var inHunk = oldLeft > 0 || newLeft > 0;
+            if (!inHunk && (line.StartsWith("+++", StringComparison.Ordinal) ||
+                            line.StartsWith("---", StringComparison.Ordinal)))
             {
                 result.Add(new DiffLine(DiffLineKind.Header, line));
                 continue;
@@ -65,6 +84,7 @@ public sealed class DiffBlock(
             {
                 result.Add(new DiffLine(DiffLineKind.Added, line, null, newLine));
                 newLine++;
+                if (newLeft > 0) newLeft--;
                 continue;
             }
 
@@ -72,12 +92,15 @@ public sealed class DiffBlock(
             {
                 result.Add(new DiffLine(DiffLineKind.Removed, line, oldLine, null));
                 oldLine++;
+                if (oldLeft > 0) oldLeft--;
                 continue;
             }
 
             result.Add(new DiffLine(DiffLineKind.Context, line, oldLine, newLine));
             oldLine++;
             newLine++;
+            if (oldLeft > 0) oldLeft--;
+            if (newLeft > 0) newLeft--;
         }
 
         return result;
@@ -171,19 +194,39 @@ public sealed class DiffBlock(
         return lines.Length > 0 && lines[^1].Length == 0 ? lines[..^1] : lines;
     }
 
-    private static void ParseHunk(string line, out int oldLine, out int newLine)
+    private static void ParseHunk(string line, out int oldLine, out int newLine, out int oldCount, out int newCount)
     {
         oldLine = 0;
         newLine = 0;
+        oldCount = 0;
+        newCount = 0;
 
         var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         foreach (var part in parts)
         {
             if (part.StartsWith("-", StringComparison.Ordinal))
+            {
                 oldLine = ParseStart(part);
+                oldCount = ParseCount(part);
+            }
             else if (part.StartsWith("+", StringComparison.Ordinal))
+            {
                 newLine = ParseStart(part);
+                newCount = ParseCount(part);
+            }
         }
+    }
+
+    /// <summary>The line count in a range such as "-12,3"; a range without a count means one line.</summary>
+    private static int ParseCount(string range)
+    {
+        var comma = range.IndexOf(',');
+        if (comma < 0)
+            return 1;
+
+        return int.TryParse(range[(comma + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
+            ? Math.Max(0, value)
+            : 1;
     }
 
     private static int ParseStart(string range)

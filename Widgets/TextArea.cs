@@ -72,13 +72,20 @@ public readonly record struct TextAreaState(string Value, int Cursor)
     /// after the preceding <c>'\n'</c>, or 0 for the first line.</summary>
     internal static int LineStart(string value, int cursor)
     {
-        var start = value.LastIndexOf('\n', Math.Max(0, cursor - 1));
+        // At the very start of the text there is no preceding newline. Searching from index 0 would
+        // match a newline at index 0 and return 1, which is past the cursor.
+        cursor = Math.Clamp(cursor, 0, value.Length);
+        if (cursor == 0)
+            return 0;
+
+        var start = value.LastIndexOf('\n', cursor - 1);
         return start < 0 ? 0 : start + 1;
     }
 
     /// <summary>End index (exclusive, before the <c>'\n'</c> if any) of the line containing <paramref name="cursor"/>.</summary>
     internal static int LineEnd(string value, int cursor)
     {
+        cursor = Math.Clamp(cursor, 0, value.Length);
         var end = value.IndexOf('\n', cursor);
         return end < 0 ? value.Length : end;
     }

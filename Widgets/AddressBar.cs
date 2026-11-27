@@ -41,17 +41,22 @@ public sealed class AddressBar(
 
         var (brandWidth, inputWidth) = ComputeWidths(area.Width, brand, buttonGlyph);
         var x = area.X;
+
+        // Every segment is clipped to the bar's right edge. The fixed-width segments can add up to more
+        // than a narrow bar holds, and they used to spill into whatever is drawn beside the bar.
+        int Room(int at) => Math.Max(0, area.Right - at);
+
         var brandTextWidth = brandWidth - 5;
-        buffer.SetText(x, area.Y, brand, Tinted(brandStyle), brandTextWidth);
+        buffer.SetText(x, area.Y, brand, Tinted(brandStyle), Math.Min(brandTextWidth, Room(x)));
         x += brandTextWidth;
-        buffer.SetText(x, area.Y, "  ·  ", Tinted(separatorStyle), 5);
+        buffer.SetText(x, area.Y, "  ·  ", Tinted(separatorStyle), Math.Min(5, Room(x)));
         x += 5;
 
         var boxBorderStyle = Tinted(focused ? focusedBoxStyle : boxStyle);
-        buffer.SetText(x, area.Y, "[ ", boxBorderStyle, 2);
+        buffer.SetText(x, area.Y, "[ ", boxBorderStyle, Math.Min(2, Room(x)));
         x += 2;
 
-        var inputRect = new Rect(x, area.Y, inputWidth, 1);
+        var inputRect = new Rect(x, area.Y, Math.Min(inputWidth, Room(x)), 1);
         if (focused)
         {
             var cursorOn = (cursorBlinkFrame / 4) % 2 == 0;
@@ -62,16 +67,16 @@ public sealed class AddressBar(
         {
             // Left-truncate so the deepest folder (the most useful part) stays visible.
             var pathText = TextWidth.TruncateStart(input.Value, inputWidth);
-            buffer.SetText(x, area.Y, pathText, Tinted(pathStyle), inputWidth);
+            buffer.SetText(x, area.Y, pathText, Tinted(pathStyle), Math.Min(inputWidth, Room(x)));
         }
         x += inputWidth;
 
-        buffer.SetText(x, area.Y, " ]", boxBorderStyle, 2);
+        buffer.SetText(x, area.Y, " ]", boxBorderStyle, Math.Min(2, Room(x)));
         x += 2;
 
-        buffer.SetText(x, area.Y, "  ", backgroundStyle, ButtonGap);
+        buffer.SetText(x, area.Y, "  ", backgroundStyle, Math.Min(ButtonGap, Room(x)));
         x += ButtonGap;
-        buffer.SetText(x, area.Y, $"[{buttonGlyph}]", buttonStyle, TextWidth.MeasureText(buttonGlyph) + 2);
+        buffer.SetText(x, area.Y, $"[{buttonGlyph}]", buttonStyle, Math.Min(TextWidth.MeasureText(buttonGlyph) + 2, Room(x)));
     }
 
     /// <summary>Which region of the bar a click at <paramref name="mouseX"/> lands in, or null if

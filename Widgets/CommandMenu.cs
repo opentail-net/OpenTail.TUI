@@ -19,30 +19,48 @@ public sealed class CommandMenu(
         if (area.Width <= 0 || area.Height <= 0 || items.Count == 0)
             return;
 
+        var (rows, headers) = RowLayout(area, items);
+        foreach (var header in headers)
+        {
+            if (header.Row < area.Bottom)
+                buffer.SetText(area.X, header.Row, header.Group, theme.Muted, area.Width);
+        }
+
+        foreach (var (index, row) in rows)
+        {
+            if (row < area.Bottom)
+                RenderItem(area, buffer, row, items[index], selected: index == selectedIndex);
+        }
+    }
+
+    /// <summary>Where each group header and item lands. Render and HitTest both use it, so a click hits
+    /// the row that is drawn. An item with a detail line takes two rows, which is why the detail no
+    /// longer gets overwritten by the next item.</summary>
+    private static (List<(int Index, int Row)> Rows, List<(int Row, string Group)> Headers) RowLayout(
+        Rect area,
+        IReadOnlyList<CommandMenuItem> items)
+    {
+        var rows = new List<(int Index, int Row)>();
+        var headers = new List<(int Row, string Group)>();
         var row = area.Y;
         string? lastGroup = null;
-        for (var i = 0; i < items.Count && row < area.Bottom; i++)
+        for (var i = 0; i < items.Count; i++)
         {
             var item = items[i];
             if (!string.Equals(item.Group, lastGroup, StringComparison.Ordinal))
             {
                 if (lastGroup is not null)
-                {
-                    row++;
-                    if (row >= area.Bottom)
-                        break;
-                }
-
-                buffer.SetText(area.X, row, item.Group, theme.Muted, area.Width);
+                    row++; // blank row between groups
+                headers.Add((row, item.Group));
                 row++;
                 lastGroup = item.Group;
-                if (row >= area.Bottom)
-                    break;
             }
 
-            RenderItem(area, buffer, row, item, selected: i == selectedIndex);
-            row++;
+            rows.Add((i, row));
+            row += string.IsNullOrWhiteSpace(item.Detail) ? 1 : 2;
         }
+
+        return (rows, headers);
     }
 
     private void RenderItem(Rect area, CellBuffer buffer, int row, CommandMenuItem item, bool selected)
@@ -108,23 +126,16 @@ public sealed class CommandMenu(
         if (clickX < area.X || clickX >= area.Right)
             return null;
 
-        var row = area.Y;
-        string? lastGroup = null;
-        for (var i = 0; i < items.Count && row < area.Bottom; i++)
+        var (rows, _) = RowLayout(area, items);
+        foreach (var (index, row) in rows)
         {
-            var item = items[i];
-            if (!string.Equals(item.Group, lastGroup, StringComparison.Ordinal))
-            {
-                if (lastGroup is not null)
-                    row++;
-                row++;
-                lastGroup = item.Group;
-            }
+            if (row >= area.Bottom)
+                break;
 
-            if (clickY == row)
-                return i;
-
-            row++;
+            // The detail line belongs to its item, so a click on it selects that item.
+            var hasDetail = !string.IsNullOrWhiteSpace(items[index].Detail);
+            if (clickY == row || (hasDetail && clickY == row + 1))
+                return index;
         }
 
         return null;

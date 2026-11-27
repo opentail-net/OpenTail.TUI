@@ -8,15 +8,17 @@ public readonly record struct NumberInputState(int Value, int Min = int.MinValue
 {
     public NumberInputState HandleKey(KeyMsg key)
     {
-        if (key.Key == ConsoleKey.UpArrow) return this with { Value = Math.Min(Max, Value + 1) };
-        if (key.Key == ConsoleKey.DownArrow) return this with { Value = Math.Max(Min, Value - 1) };
+        // Computed in long: Value + 1 at int.MaxValue wrapped to int.MinValue.
+        if (key.Key == ConsoleKey.UpArrow) return this with { Value = (int)Math.Min(Max, (long)Value + 1) };
+        if (key.Key == ConsoleKey.DownArrow) return this with { Value = (int)Math.Max(Min, (long)Value - 1) };
         
         if (key.Key == ConsoleKey.Backspace) 
         {
             return this with { Value = Value / 10 };
         }
         
-        if (char.IsDigit(key.Char))
+        // ASCII digits only: char.IsDigit also accepts other scripts, whose char codes give wrong values.
+        if (key.Char is >= '0' and <= '9')
         {
             int digit = key.Char - '0';
             long nextValue = (long)Value * 10 + (Value < 0 ? -digit : digit);

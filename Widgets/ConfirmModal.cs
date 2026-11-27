@@ -21,7 +21,7 @@ public static class ConfirmModal
         out Rect yesRect,
         out Rect noRect)
     {
-        int modalWidth = Math.Min(50, container.Width - 4);
+        int modalWidth = Math.Max(0, Math.Min(50, container.Width - 4));
         int modalHeight = 7;
         
         // Use ModalHelper to center, clamp, fill background, and render shadow
@@ -36,12 +36,15 @@ public static class ConfirmModal
         buffer.SetText(modalArea.X + 2, modalArea.Y + 3, TextWidth.Truncate(subMessage, modalArea.Width - 4), subTextStyle, modalArea.Width - 4);
 
         // Buttons layout
-        int buttonsWidth = yesText.Length + noText.Length + 4;
+        // Display widths, not string lengths: wide characters in a button label take two columns.
+        var yesWidth = TextWidth.MeasureText(yesText);
+        var noWidth = TextWidth.MeasureText(noText);
+        int buttonsWidth = yesWidth + noWidth + 4;
         int buttonsX = modalArea.X + (modalArea.Width - buttonsWidth) / 2;
         int buttonsY = modalArea.Y + 5;
 
-        yesRect = new Rect(buttonsX, buttonsY, yesText.Length, 1);
-        noRect = new Rect(buttonsX + yesText.Length + 4, buttonsY, noText.Length, 1);
+        yesRect = new Rect(buttonsX, buttonsY, yesWidth, 1);
+        noRect = new Rect(buttonsX + yesWidth + 4, buttonsY, noWidth, 1);
 
         buffer.SetText(yesRect.X, yesRect.Y, yesText, yesButtonStyle, yesRect.Width);
         buffer.SetText(noRect.X, noRect.Y, noText, noButtonStyle, noRect.Width);

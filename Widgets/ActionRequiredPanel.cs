@@ -87,7 +87,12 @@ public sealed class ActionRequiredPanel(
         return HitTest(area, actionCount, area.X, clickY);
     }
 
-    public static int? HitTest(Rect area, int actionCount, int clickX, int clickY)
+    public static int? HitTest(Rect area, int actionCount, int clickX, int clickY) =>
+        HitTest(area, actionCount, 0, clickX, clickY);
+
+    /// <summary>Which action a click lands on, given the selection the panel was drawn with. When the
+    /// actions do not all fit, the rows show a window around the selection, so the selection matters.</summary>
+    public static int? HitTest(Rect area, int actionCount, int selectedIndex, int clickX, int clickY)
     {
         if (area.Width < 2 || area.Height < 2 || actionCount <= 0)
             return null;
@@ -101,7 +106,20 @@ public sealed class ActionRequiredPanel(
         if (clickY < startY || clickY >= inner.Bottom)
             return null;
 
-        return clickY - startY;
+        var (start, _) = ActionWindow(actionCount, actionRows, selectedIndex);
+        return start + (clickY - startY);
+    }
+
+    /// <summary>The first action shown and how many rows are used: all actions when they fit, otherwise
+    /// <paramref name="rows"/> actions centred on the selection, clamped to the list.</summary>
+    private static (int Start, int Count) ActionWindow(int actionCount, int rows, int selectedIndex)
+    {
+        if (rows >= actionCount)
+            return (0, actionCount);
+
+        var selected = Math.Clamp(selectedIndex, 0, actionCount - 1);
+        var start = Math.Clamp(selected - (rows / 2), 0, actionCount - rows);
+        return (start, rows);
     }
 
     private void RenderSummary(Rect inner, CellBuffer buffer)
@@ -134,11 +152,13 @@ public sealed class ActionRequiredPanel(
         var startY = inner.Bottom - actionRows;
         var selectedIndex = Math.Clamp(state.SelectedIndex, 0, Math.Max(0, actions.Count - 1));
 
-        for (var i = 0; i < actionRows; i++)
+        var (start, count) = ActionWindow(actions.Count, actionRows, selectedIndex);
+        for (var i = 0; i < count; i++)
         {
-            var action = actions[i];
+            var index = start + i;
+            var action = actions[index];
             var y = startY + i;
-            var selected = i == selectedIndex;
+            var selected = index == selectedIndex;
             var style = ActionStyle(action, selected);
             var marker = selected ? ">" : " ";
             var shortcut = action.Shortcut == '\0' ? "   " : $"[{action.Shortcut}]";

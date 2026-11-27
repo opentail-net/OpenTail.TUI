@@ -13,7 +13,7 @@ public sealed class CodeBlock(
     Style? keywordStyle = null) : IWidget
 {
     private static readonly Regex Tokenizer = new(
-        @"(?<String>""(?:\\.|[^""])*"")|(?<Number>\b-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)|(?<Keyword>\b(?:true|false|null)\b)|(?<Other>[^""\d\w]+|\w+)", 
+        @"(?<String>""(?:\\.|[^""\\])*"")|(?<Number>\b-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)|(?<Keyword>\b(?:true|false|null)\b)|(?<Other>[^""\d\w]+|\w+)", 
         RegexOptions.Compiled);
 
     public void Render(Rect area, CellBuffer buffer)

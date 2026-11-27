@@ -50,7 +50,9 @@ public sealed class Table(
         if (area.Width <= 0 || area.Height <= 0 || columns.Count == 0)
             return;
 
-        var widths = ResolveWidths(columns, area.Width - (bordered ? columns.Count + 1 : columns.Count - 1));
+        // ResolveWidths subtracts the separators between columns itself; only the outer border
+        // columns are taken off here. Subtracting the separators here as well left a gap at the edge.
+        var widths = ResolveWidths(columns, area.Width - (bordered ? 2 : 0));
         var divStyle = dividerStyle ?? headerStyle;
 
         char[] runes = borderType switch

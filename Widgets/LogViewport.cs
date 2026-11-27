@@ -69,7 +69,7 @@ public sealed class LogViewport(
             if (string.IsNullOrEmpty(rule.Text))
                 continue;
 
-            var index = line.IndexOf(rule.Text, start, rule.Comparison);
+            var index = FindVerifiedMatch(line, rule, start);
             if (index < 0)
                 continue;
 
@@ -78,6 +78,29 @@ public sealed class LogViewport(
         }
 
         return best;
+    }
+
+    /// <summary>Index of the first hit of <c>rule.Text</c> at or after <paramref name="start"/>, or -1.
+    /// A culture-sensitive comparison can match text of a different length (ignorable characters).
+    /// The highlight is cut with the rule's length, so only hits of exactly that span in the line are
+    /// accepted; other hits are skipped rather than cut at the wrong place.</summary>
+    private static int FindVerifiedMatch(string line, LogHighlightRule rule, int start)
+    {
+        var from = start;
+        while (from <= line.Length)
+        {
+            var index = line.IndexOf(rule.Text, from, rule.Comparison);
+            if (index < 0)
+                return -1;
+
+            if (index + rule.Text.Length <= line.Length &&
+                string.Compare(line, index, rule.Text, 0, rule.Text.Length, rule.Comparison) == 0)
+                return index;
+
+            from = index + 1;
+        }
+
+        return -1;
     }
 
     private void RenderScrollbar(Rect area, CellBuffer buffer, int offset, int maxOffset, Style barStyle)

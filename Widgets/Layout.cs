@@ -52,16 +52,19 @@ public sealed class Layout
         // 1. Hard constraints (Length, Percentage)
         for (int i = 0; i < _constraints.Count; i++)
         {
+            // A fixed size never takes more than is left of the area, so children stay inside it.
             if (_constraints[i] is Constraint.Length l)
             {
-                allocations[i] = l.Value;
-                availableSpace -= l.Value;
+                var take = Math.Clamp(l.Value, 0, Math.Max(0, availableSpace));
+                allocations[i] = take;
+                availableSpace -= take;
             }
             else if (_constraints[i] is Constraint.Percentage p)
             {
-                int val = (int)(((_horizontal ? area.Width : area.Height) * p.Value) / 100.0);
-                allocations[i] = val;
-                availableSpace -= val;
+                var wanted = (int)(((_horizontal ? area.Width : area.Height) * p.Value) / 100.0);
+                var take = Math.Clamp(wanted, 0, Math.Max(0, availableSpace));
+                allocations[i] = take;
+                availableSpace -= take;
             }
         }
 
@@ -70,8 +73,9 @@ public sealed class Layout
         {
             if (_constraints[i] is Constraint.Min min)
             {
-                allocations[i] = min.Value;
-                availableSpace -= min.Value;
+                var take = Math.Clamp(min.Value, 0, Math.Max(0, availableSpace));
+                allocations[i] = take;
+                availableSpace -= take;
             }
             // Max doesn't pre-allocate size
         }

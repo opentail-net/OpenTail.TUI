@@ -155,8 +155,10 @@ public class RenderToStringTests
             .Render(new Rect(0, 0, 21, 1), buffer);
 
         var row = ToRows(buffer)[0];
+        // 21 columns = two 10-wide columns and the one-column separator, so the split is even and fills the width.
         Assert.Equal("Left", row[..4]);
-        Assert.Equal("Right", row.Substring(10, 5));
+        Assert.Equal('│', row[10]);
+        Assert.Equal("Right", row.Substring(11, 5));
     }
 
     [Fact]
@@ -187,8 +189,10 @@ public class RenderToStringTests
         new Table(columns, rows, Style.Default, Style.Default).Render(new Rect(0, 0, 60, 1), wide);
         var wideRow = ToRows(wide)[0];
 
-        Assert.Equal(14, narrowRow.IndexOf("Status", StringComparison.Ordinal));
-        Assert.Equal(34, wideRow.IndexOf("Status", StringComparison.Ordinal));
+        // Columns fill the full width: 14+1+6+1+8 = 30 and 34+1+6+1+18 = 60. The old values (14 and 34) came from
+        // subtracting the separators twice, which left the last column short.
+        Assert.Equal(15, narrowRow.IndexOf("Status", StringComparison.Ordinal));
+        Assert.Equal(35, wideRow.IndexOf("Status", StringComparison.Ordinal));
     }
 
     [Fact]
