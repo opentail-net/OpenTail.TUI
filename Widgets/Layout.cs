@@ -31,15 +31,27 @@ public sealed class Layout
 
     public Layout Constraints(params Constraint[] constraints)
     {
-        _constraints.AddRange(constraints);
+        _constraints.AddRange(constraints.Select(Sanitize));
         return this;
     }
 
     public Layout Constraints(IEnumerable<Constraint> constraints)
     {
-        _constraints.AddRange(constraints);
+        _constraints.AddRange(constraints.Select(Sanitize));
         return this;
     }
+
+    /// <summary>A negative size or weight has no meaning, so it is read as zero. Without this a split could allocate
+    /// outside the parent area: Fill(-1) beside Fill(2) in 100 columns gave the second child 200 columns.</summary>
+    private static Constraint Sanitize(Constraint constraint) => constraint switch
+    {
+        Constraint.Length l when l.Value < 0 => new Constraint.Length(0),
+        Constraint.Percentage p when p.Value < 0 => new Constraint.Percentage(0),
+        Constraint.Min m when m.Value < 0 => new Constraint.Min(0),
+        Constraint.Max m when m.Value < 0 => new Constraint.Max(0),
+        Constraint.Fill f when f.Weight < 0 => new Constraint.Fill(0),
+        _ => constraint,
+    };
 
     public Rect[] Split(Rect area)
     {
