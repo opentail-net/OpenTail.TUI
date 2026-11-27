@@ -11,6 +11,9 @@ internal sealed partial class WindowsSystemClipboard : IClipboard
     private const uint GmemMoveable = 0x0002;
     private const int OpenAttempts = 10;
 
+    // HWND_MESSAGE: a window with no place on screen, used only to own the clipboard while it is open.
+    private const nint HwndMessage = -3;
+
     public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -28,86 +31,118 @@ internal sealed partial class WindowsSystemClipboard : IClipboard
         return ValueTask.CompletedTask;
     }
 
+    /// <summary>Copies the text onto the clipboard. The memory is filled before the clipboard is opened or emptied, so if that
+    /// fails the clipboard keeps what it had. The clipboard is opened for a message-only window owned by this call, because
+    /// EmptyClipboard with no owner window makes SetClipboardData fail.</summary>
     private static bool TrySetText(string text)
     {
-        if (!OpenWithRetries())
+        var chars = (text + "\0").ToCharArray();
+        var handle = GlobalAlloc(GmemMoveable, (nuint)(chars.Length * sizeof(char)));
+        if (handle == 0)
             return false;
+
+        var target = GlobalLock(handle);
+        if (target == 0)
+        {
+            GlobalFree(handle);
+            return false;
+        }
+
+        Marshal.Copy(chars, 0, target, chars.Length);
+        GlobalUnlock(handle);
+
+        var owner = CreateOwnerWindow();
+        if (owner == 0)
+        {
+            GlobalFree(handle);
+            return false;
+        }
 
         try
         {
-            if (!EmptyClipboard())
-                return false;
-
-            var chars = (text + "\0").ToCharArray();
-            var handle = GlobalAlloc(GmemMoveable, (nuint)(chars.Length * sizeof(char)));
-            if (handle == 0)
-                return false;
-
-            var target = GlobalLock(handle);
-            if (target == 0)
+            if (!OpenWithRetries(owner))
             {
                 GlobalFree(handle);
                 return false;
             }
 
-            Marshal.Copy(chars, 0, target, chars.Length);
-            GlobalUnlock(handle);
-
-            // Once the system accepts the memory it owns it. A refused handle is freed here, because nobody else will.
-            if (SetClipboardData(CfUnicodeText, handle) == 0)
+            try
             {
-                GlobalFree(handle);
-                return false;
-            }
+                // Once SetClipboardData accepts the memory the system owns it. A refusal leaves it ours to free.
+                if (!EmptyClipboard() || SetClipboardData(CfUnicodeText, handle) == 0)
+                {
+                    GlobalFree(handle);
+                    return false;
+                }
 
-            return true;
+                return true;
+            }
+            finally
+            {
+                CloseClipboard();
+            }
         }
         finally
         {
-            CloseClipboard();
+            DestroyWindow(owner);
         }
     }
 
     private static string? TryGetText()
     {
-        if (!OpenWithRetries())
+        var owner = CreateOwnerWindow();
+        if (owner == 0)
             return null;
 
         try
         {
-            if (!IsClipboardFormatAvailable(CfUnicodeText))
-                return null;
-
-            // The clipboard owns this memory, so it is locked and unlocked but never freed.
-            var handle = GetClipboardData(CfUnicodeText);
-            if (handle == 0)
-                return null;
-
-            var target = GlobalLock(handle);
-            if (target == 0)
+            if (!OpenWithRetries(owner))
                 return null;
 
             try
             {
-                return Marshal.PtrToStringUni(target);
+                if (!IsClipboardFormatAvailable(CfUnicodeText))
+                    return null;
+
+                // The clipboard owns this memory, so it is locked and unlocked but never freed.
+                var handle = GetClipboardData(CfUnicodeText);
+                if (handle == 0)
+                    return null;
+
+                var target = GlobalLock(handle);
+                if (target == 0)
+                    return null;
+
+                try
+                {
+                    return Marshal.PtrToStringUni(target);
+                }
+                finally
+                {
+                    GlobalUnlock(handle);
+                }
             }
             finally
             {
-                GlobalUnlock(handle);
+                CloseClipboard();
             }
         }
         finally
         {
-            CloseClipboard();
+            DestroyWindow(owner);
         }
     }
 
+    /// <summary>A message-only window that this call owns. The STATIC class is built into Windows, so no class needs registering.</summary>
+    private static nint CreateOwnerWindow() =>
+        CreateWindowExW(0, "STATIC", string.Empty, 0, 0, 0, 0, 0, HwndMessage, 0, 0, 0);
+
     /// <summary>Another program may hold the clipboard for a moment, so opening it is retried briefly.</summary>
-    private static bool OpenWithRetries()
+    private static bool OpenWithRetries(nint owner)
     {
         for (var attempt = 0; attempt < OpenAttempts; attempt++)
         {
-            if (OpenClipboard(0))
+            if (OpenClipboard(owner))
                 return true;
 
             Thread.Sleep(10);
@@ -116,9 +151,28 @@ internal sealed partial class WindowsSystemClipboard : IClipboard
         return false;
     }
 
+    [LibraryImport("user32.dll", EntryPoint = "CreateWindowExW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    private static partial nint CreateWindowExW(
+        uint exStyle,
+        string className,
+        string windowName,
+        uint style,
+        int x,
+        int y,
+        int width,
+        int height,
+        nint parent,
+        nint menu,
+        nint instance,
+        nint param);
+
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool OpenClipboard(nint hWndNewOwner);
+    private static partial bool DestroyWindow(nint window);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool OpenClipboard(nint owner);
 
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
