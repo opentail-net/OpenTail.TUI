@@ -38,4 +38,20 @@ public static class Cmds
         };
 
     public static Cmd Quit() => _ => Task.FromResult<IMsg?>(QuitMsg.Instance);
+
+    /// <summary>Copies <paramref name="text"/> to <paramref name="clipboard"/>. The command produces no message. A failure, such as no
+    /// clipboard being available, reaches the model as a <see cref="CommandFailedMsg"/>.</summary>
+    public static Cmd SetClipboard(IClipboard clipboard, string text) => async token =>
+    {
+        await clipboard.SetTextAsync(text, token).ConfigureAwait(false);
+        return null;
+    };
+
+    /// <summary>Reads <paramref name="clipboard"/> and produces a <see cref="PasteMsg"/> with its text. When the clipboard holds no
+    /// text, the command produces no message.</summary>
+    public static Cmd ReadClipboardAsPaste(IClipboard clipboard) => async token =>
+    {
+        var text = await clipboard.GetTextAsync(token).ConfigureAwait(false);
+        return string.IsNullOrEmpty(text) ? null : new PasteMsg(text);
+    };
 }

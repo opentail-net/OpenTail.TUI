@@ -74,6 +74,14 @@ public readonly record struct FormInputs
     public TextInputState StateOf(string id) =>
         Texts.TryGetValue(id, out var state) ? state : throw new KeyNotFoundException($"There is no form field '{id}'.");
 
+    /// <summary>The text selected in the focused field, or null when nothing is selected. A model copies it with
+    /// <see cref="Cmds.SetClipboard"/>.</summary>
+    public string? SelectedText =>
+        Focus.Focused is { } id && StateOf(id).SelectedText is { Length: > 0 } selected ? selected : null;
+
+    /// <summary>The form with the selected text in the focused field removed. Unchanged when nothing is selected.</summary>
+    public FormInputs Cut() => Edit(state => state.DeleteSelection());
+
     /// <summary>The form after one message. Tab and Shift+Tab move focus between the enabled fields. Other keys go to the focused
     /// field, so Enter and the other control keys are left for the model to decide on. Pasted text is inserted into the
     /// focused field. Any other message returns the form unchanged.</summary>

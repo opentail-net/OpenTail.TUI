@@ -2,7 +2,8 @@ namespace OpenTail.TUI.Widgets;
 
 /// <summary>Pure editing-state transitions for a single-line text field — the same key-handling
 /// logic FlightDeck's <c>FlightDeckInput.ReadTextOrBack</c> hand-rolls today, extracted so it's
-/// reusable and unit-testable on its own.</summary>
+/// reusable and unit-testable on its own. The state can hold a selection: Shift with a movement key extends it, Ctrl+A
+/// selects everything, and typed or pasted text replaces it.</summary>
 public record struct TextInputState
 {
     private string? _value;
@@ -23,27 +24,77 @@ public record struct TextInputState
 
     public int Cursor { get; init; }
 
+    /// <summary>The other end of the selection. The selection runs from it to the cursor. Null when nothing is selected.</summary>
+    public int? Anchor { get; init; }
+
     public static readonly TextInputState Empty = new(string.Empty, 0);
+
+    /// <summary>The selected range, in string indexes. Empty when nothing is selected.</summary>
+    internal (int Start, int End) SelectionRange
+    {
+        get
+        {
+            var cursor = ClampToTextElementBoundary(Value, Cursor);
+            var anchor = Anchor is { } a ? ClampToTextElementBoundary(Value, a) : cursor;
+            return (Math.Min(anchor, cursor), Math.Max(anchor, cursor));
+        }
+    }
+
+    /// <summary>True when some text is selected.</summary>
+    public bool HasSelection => SelectionRange is var (start, end) && start != end;
+
+    /// <summary>The selected text, or an empty string when nothing is selected.</summary>
+    public string SelectedText
+    {
+        get
+        {
+            var (start, end) = SelectionRange;
+            return start == end ? string.Empty : Value[start..end];
+        }
+    }
+
+    /// <summary>Selects the whole value, with the cursor at its end.</summary>
+    public TextInputState SelectAll() => new(Value, Value.Length) { Anchor = 0 };
+
+    /// <summary>Removes the selected text, and the cursor goes to where the selection began. Unchanged when nothing is selected.</summary>
+    public TextInputState DeleteSelection()
+    {
+        var (start, end) = SelectionRange;
+        return start == end ? this : new TextInputState(Value.Remove(start, end - start), start);
+    }
 
     public TextInputState HandleKey(KeyMsg key)
     {
+        // Ctrl+A selects everything. Shift with a movement key extends the selection, and a movement without Shift ends it.
+        if (key.Control && key.Key == ConsoleKey.A)
+            return SelectAll();
+
         var cursor = ClampToTextElementBoundary(Value, Cursor);
 
         switch (key.Key)
         {
             case ConsoleKey.LeftArrow:
-                return this with { Cursor = PreviousTextElementBoundary(Value, cursor) };
+                if (!key.Shift && HasSelection)
+                    return Collapse(SelectionRange.Start);
+
+                return MoveTo(key.Shift, PreviousTextElementBoundary(Value, cursor));
 
             case ConsoleKey.RightArrow:
-                return this with { Cursor = NextTextElementBoundary(Value, cursor) };
+                if (!key.Shift && HasSelection)
+                    return Collapse(SelectionRange.End);
+
+                return MoveTo(key.Shift, NextTextElementBoundary(Value, cursor));
 
             case ConsoleKey.Home:
-                return this with { Cursor = 0 };
+                return MoveTo(key.Shift, 0);
 
             case ConsoleKey.End:
-                return this with { Cursor = Value.Length };
+                return MoveTo(key.Shift, Value.Length);
 
             case ConsoleKey.Backspace:
+                if (HasSelection)
+                    return DeleteSelection();
+
                 if (cursor == 0)
                     return this;
 
@@ -53,6 +104,9 @@ public record struct TextInputState
                     : new TextInputState(Value.Remove(previous, cursor - previous), previous);
 
             case ConsoleKey.Delete:
+                if (HasSelection)
+                    return DeleteSelection();
+
                 if (cursor >= Value.Length)
                     return this;
 
@@ -65,21 +119,19 @@ public record struct TextInputState
                 if (char.IsControl(key.Char))
                     return this;
 
-                var inserted = Value.Insert(cursor, key.Char.ToString());
-                return new TextInputState(inserted, cursor + 1);
+                // Typed text replaces the selection, if there is one.
+                return (HasSelection ? DeleteSelection() : this).InsertAtCursor(key.Char.ToString());
         }
     }
 
-    /// <summary>Inserts pasted or typed text at the cursor and leaves the cursor after it. A single-line field has no line to put a
-    /// line break on, so line breaks become spaces. Other control characters and directional overrides are dropped.</summary>
+    /// <summary>Inserts pasted or typed text, replacing the selection if there is one, and leaves the cursor after it. A single-line
+    /// field has no line to put a line break on, so line breaks become spaces. Other control characters and directional overrides are
+    /// dropped.</summary>
     public TextInputState Insert(string text)
     {
+        var basis = HasSelection ? DeleteSelection() : this;
         var cleaned = ToSingleLine(text ?? string.Empty);
-        if (cleaned.Length == 0)
-            return this;
-
-        var cursor = ClampToTextElementBoundary(Value, Cursor);
-        return new TextInputState(Value.Insert(cursor, cleaned), cursor + cleaned.Length);
+        return cleaned.Length == 0 ? basis : basis.InsertAtCursor(cleaned);
     }
 
     internal static string ToSingleLine(string text)
@@ -97,8 +149,23 @@ public record struct TextInputState
     }
 
     /// <summary>Sets the cursor to an absolute string index, clamped to the value's bounds —
-    /// what a mouse click resolves to via <see cref="TextInput.HitTest"/>.</summary>
-    public TextInputState MoveCursorTo(int index) => this with { Cursor = ClampToTextElementBoundary(Value, index) };
+    /// what a mouse click resolves to via <see cref="TextInput.HitTest"/>. A click also ends any selection.</summary>
+    public TextInputState MoveCursorTo(int index) => new(Value, ClampToTextElementBoundary(Value, index));
+
+    private TextInputState InsertAtCursor(string text)
+    {
+        var cursor = ClampToTextElementBoundary(Value, Cursor);
+        return new TextInputState(Value.Insert(cursor, text), cursor + text.Length);
+    }
+
+    private TextInputState MoveTo(bool extend, int target)
+    {
+        var cursor = ClampToTextElementBoundary(Value, Cursor);
+        var anchor = extend ? (int?)(Anchor ?? cursor) : null;
+        return new TextInputState(Value, target) { Anchor = anchor };
+    }
+
+    private TextInputState Collapse(int at) => new(Value, at);
 
     internal static int ClampToTextElementBoundary(string value, int index)
     {
@@ -157,6 +224,17 @@ public sealed class TextInput(TextInputState state, Style style, Style cursorSty
         var offset = ComputeScrollOffset(state.Value, cursor.Cursor, area.Width);
         var visible = offset < state.Value.Length ? state.Value[offset..] : string.Empty;
         buffer.SetText(area.X, area.Y, visible, style, area.Width);
+
+        // The selection is drawn in reverse video, from its first column to its last column on screen.
+        var (selectionStart, selectionEnd) = state.SelectionRange;
+        if (selectionEnd > selectionStart && selectionEnd > offset && area.Y >= 0 && area.Y < buffer.Height)
+        {
+            var from = Math.Max(selectionStart, offset);
+            var startColumn = area.X + TextWidth.MeasureText(state.Value[offset..from]);
+            var endColumn = Math.Min(area.X + TextWidth.MeasureText(state.Value[offset..selectionEnd]), Math.Min(area.Right, buffer.Width));
+            for (var x = startColumn; x < endColumn; x++)
+                buffer[x, area.Y] = buffer[x, area.Y] with { Style = buffer[x, area.Y].Style.WithReverse() };
+        }
 
         var cursorColumn = area.X + TextWidth.MeasureText(state.Value[offset..cursor.Cursor]);
         if (cursorColumn < area.X || cursorColumn >= area.Right || cursorColumn >= buffer.Width || area.Y < 0 || area.Y >= buffer.Height)
