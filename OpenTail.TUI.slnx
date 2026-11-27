@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/docs/">
+    <File Path="docs\PLAN-next-widgets.md" />
+  </Folder>
   <Project Path="OpenTail.TUI.csproj" />
   <Project Path="OpenTail.TUI.Tests\OpenTail.TUI.Tests.csproj" />
   <Project Path="Demo\OpenTail.TUI.Demo.csproj" />
