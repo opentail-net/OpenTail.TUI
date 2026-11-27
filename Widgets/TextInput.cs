@@ -116,7 +116,7 @@ public record struct TextInputState
                     : new TextInputState(Value.Remove(cursor, next - cursor), cursor);
 
             default:
-                if (char.IsControl(key.Char))
+                if (IsAltShortcut(key) || char.IsControl(key.Char))
                     return this;
 
                 // Typed text replaces the selection, if there is one.
@@ -129,10 +129,18 @@ public record struct TextInputState
     /// dropped.</summary>
     public TextInputState Insert(string text)
     {
-        var basis = HasSelection ? DeleteSelection() : this;
+        // Sanitise first: text with nothing usable in it must not delete the selection.
         var cleaned = ToSingleLine(text ?? string.Empty);
-        return cleaned.Length == 0 ? basis : basis.InsertAtCursor(cleaned);
+        if (cleaned.Length == 0)
+            return this;
+
+        var basis = HasSelection ? DeleteSelection() : this;
+        return basis.InsertAtCursor(cleaned);
     }
+
+    /// <summary>Alt with a character is a shortcut, not text. Control with Alt is left alone: Windows reports AltGr as
+    /// Control plus Alt, and AltGr types characters on many keyboard layouts.</summary>
+    internal static bool IsAltShortcut(KeyMsg key) => key.Alt && !key.Control;
 
     internal static string ToSingleLine(string text)
     {

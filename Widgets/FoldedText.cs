@@ -40,18 +40,23 @@ public sealed class FoldedText : IWidget
         if (area.Width <= 0 || area.Height <= 0 || _lines.Count == 0)
             return;
 
-        // When folded, the last row of the limit holds the footer, so one row fewer shows text.
-        var shown = IsFolded ? _maxLines - 1 : _lines.Count;
-        var count = Math.Min(shown, area.Height);
-        for (var i = 0; i < count; i++)
+        if (!IsFolded)
+        {
+            var count = Math.Min(_lines.Count, area.Height);
+            for (var i = 0; i < count; i++)
+                buffer.SetText(area.X, area.Y + i, _lines[i], _textStyle, area.Width, TextOverflow.Ellipsis);
+            return;
+        }
+
+        // The footer takes the last row of the limit, or the last row of the area when the area is shorter, so it is
+        // never lost. The lines above it are the ones that fit; the footer counts the rest.
+        var footerRow = FooterRow(area);
+        for (var i = 0; i < footerRow; i++)
             buffer.SetText(area.X, area.Y + i, _lines[i], _textStyle, area.Width, TextOverflow.Ellipsis);
 
-        if (IsFolded && shown < area.Height)
-        {
-            var hidden = _lines.Count - shown;
-            buffer.SetText(area.X, area.Y + shown, "… +" + hidden.ToString(System.Globalization.CultureInfo.InvariantCulture) + " lines",
-                _footerStyle ?? _textStyle, area.Width);
-        }
+        var hidden = _lines.Count - footerRow;
+        buffer.SetText(area.X, area.Y + footerRow, "… +" + hidden.ToString(System.Globalization.CultureInfo.InvariantCulture) + " lines",
+            _footerStyle ?? _textStyle, area.Width);
     }
 
     /// <summary>True when a click lands on the footer row of a folded text.</summary>
@@ -61,6 +66,9 @@ public sealed class FoldedText : IWidget
             return false;
 
         var row = clickY - area.Y;
-        return row == _maxLines - 1 && row < area.Height;
+        return row == FooterRow(area);
     }
+
+    /// <summary>Row of the footer inside <paramref name="area"/>: the last row of the limit, or the area's last row when it is shorter.</summary>
+    private int FooterRow(Rect area) => Math.Min(_maxLines - 1, area.Height - 1);
 }

@@ -45,4 +45,15 @@ Not the same as word-level highlighting in diffs (still a separate item; needs a
 
 ## 6. Docs and checks
 - [x] WIDGETS.md rows for each new widget.
-- [x] Full suite passes (Release, 1712 tests); committed and pushed after it passed.
+- [x] Full suite passes (Release, 1712 results: 856 tests, each run on net10 and net11); committed and pushed after it passed.
+
+## 7. Review defects (ChatGPT review of d6c1a7e, 27 Nov)
+The review found defects in the widgets above and in the text fields. All were confirmed in the code and fixed.
+- [x] Alt+character entered text fields (TextInput, TextArea). Fix: a character with Alt and no Control is a shortcut, not text. Control with Alt (AltGr on Windows) still types. Tests: Review27NovDefectTests.
+- [x] Pasting text with nothing usable in it deleted the selection (TextInputState.Insert). Fix: sanitise first; return the state unchanged when nothing is left. TextAreaState.Insert already checked this, so it was not changed.
+- [x] FoldedText lost its footer in areas shorter than its limit. Fix: the footer sits on min(limit - 1, height - 1), and IsFooterAt uses the same row.
+- [x] Paginator.ForItems overflowed near int.MaxValue. Fix: ceiling division without adding perPage - 1. ItemRange is computed in 64 bits.
+- [x] TimerState accepted a clock already past its duration. Fix: the constructor settles it (held at the duration, stopped).
+- [x] Windows clipboard round trip (opt-in, OPENTAIL_TEST_SYSTEM_CLIPBOARD=1): passes on net10 and net11, 2 results, 0 skipped. The clipboard text was saved and restored.
+- [x] CI on d6c1a7e (from the review): 5 of 5 jobs passed. Ubuntu: 1,710 passed, 2 skipped (the two opt-in clipboard tests).
+- [ ] Open decision: whether copy-on-select (section 4) and the demo catalogue (section 5) are worth doing before release. Neither is needed for the core library.

@@ -33,7 +33,8 @@ public readonly record struct PaginatorState
         ArgumentOutOfRangeException.ThrowIfNegative(totalItems);
         ArgumentOutOfRangeException.ThrowIfLessThan(perPage, 1);
 
-        var pages = Math.Max(1, (totalItems + perPage - 1) / perPage);
+        // Ceiling division without adding perPage - 1, which overflows for totals near int.MaxValue.
+        var pages = Math.Max(1, totalItems / perPage + (totalItems % perPage == 0 ? 0 : 1));
         return new PaginatorState(pages, page);
     }
 
@@ -62,7 +63,8 @@ public readonly record struct PaginatorState
         ArgumentOutOfRangeException.ThrowIfNegative(totalItems);
         ArgumentOutOfRangeException.ThrowIfLessThan(perPage, 1);
 
-        var start = Page * perPage;
+        // Computed in 64 bits: a page number and page size can each be large.
+        var start = (int)Math.Min((long)Page * perPage, int.MaxValue);
         var count = Math.Clamp(totalItems - start, 0, perPage);
         return (start, count);
     }

@@ -92,7 +92,7 @@ public record struct TextAreaState
                     : new TextAreaState(Value.Remove(cursor, next - cursor), cursor);
 
             default:
-                if (char.IsControl(key.Char))
+                if (TextInputState.IsAltShortcut(key) || char.IsControl(key.Char))
                     return this;
 
                 var inserted = Value.Insert(cursor, key.Char.ToString());

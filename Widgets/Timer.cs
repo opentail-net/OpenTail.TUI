@@ -11,7 +11,8 @@ public readonly record struct TimerState
             throw new ArgumentOutOfRangeException(nameof(duration), "A timer cannot have a negative duration.");
 
         Duration = duration;
-        Clock = clock;
+        // A clock already past the duration is settled: held at the duration and stopped, as Tick and Stop leave it.
+        Clock = clock.Elapsed >= duration ? new StopwatchState(duration, Running: false, LastTick: null) : clock;
     }
 
     public TimeSpan Duration { get; }
