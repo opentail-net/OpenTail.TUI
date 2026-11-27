@@ -98,12 +98,17 @@ internal sealed class TerminalDriver
     /// not as one key per character. Terminals that do not know the mode ignore it.</summary>
     internal void EnableBracketedPaste()
     {
-        if (!_interactive || _bracketedPaste)
+        // Only where the keyboard is read as bytes are the markers read. Windows reads key events, which carry no markers, so
+        // asking the terminal for them there would change what it sends without any gain.
+        if (!_interactive || _bracketedPaste || !PasteMarkersAreRead)
             return;
 
         _output.Write(Esc + "[?2004h");
         _bracketedPaste = true;
     }
+
+    /// <summary>Whether this platform's keyboard path reads bracketed-paste markers. Unix raw input does; Windows does not yet.</summary>
+    internal static bool PasteMarkersAreRead => !OperatingSystem.IsWindows();
 
     internal void DisableBracketedPaste()
     {

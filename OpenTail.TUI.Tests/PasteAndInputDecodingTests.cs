@@ -116,12 +116,24 @@ public class PasteAndInputDecodingTests
     }
 
     [Fact]
-    public void EscapeBeforeText_IsTheEscapeKey()
+    public void EscapeBeforeALetter_IsAltWithThatLetter()
     {
-        var (messages, _) = Decode("\u001bx");
+        // Most terminals send Alt+letter as ESC followed by the letter. The modifier must not be lost.
+        var (messages, consumed) = Decode("\u001bx");
 
-        Assert.Equal(ConsoleKey.Escape, ((KeyMsg)messages[0]).Key);
-        Assert.Equal('x', ((KeyMsg)messages[1]).Char);
+        var key = (KeyMsg)messages.Single();
+        Assert.Equal('x', key.Char);
+        Assert.True(key.Alt);
+        Assert.Equal(2, consumed);
+    }
+
+    [Fact]
+    public void EscapeFollowedByEscape_IsAnEscapeKey_AndTheSecondWaitsForItsOwnSequence()
+    {
+        var (messages, consumed) = Decode("\u001b\u001b");
+
+        Assert.Equal(ConsoleKey.Escape, ((KeyMsg)messages.Single()).Key);
+        Assert.Equal(1, consumed);
     }
 
     [Fact]
@@ -147,7 +159,9 @@ public class PasteAndInputDecodingTests
         Call(redirected, "EnableBracketedPaste");
         Call(redirected, "DisableBracketedPaste");
 
-        Assert.Equal("\u001b[?2004h\u001b[?2004l", output.ToString());
+        // Windows does not read the markers yet, so the mode is not switched on there.
+        var expected = OperatingSystem.IsWindows() ? string.Empty : "\u001b[?2004h\u001b[?2004l";
+        Assert.Equal(expected, output.ToString());
         Assert.Equal(string.Empty, quiet.ToString());
     }
 

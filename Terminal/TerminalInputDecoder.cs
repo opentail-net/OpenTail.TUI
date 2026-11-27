@@ -93,9 +93,16 @@ internal static class TerminalInputDecoder
             return 3;
         }
 
-        // Escape followed by another character (Alt with a character, or a plain Escape before text).
-        messages.Add(new KeyMsg(ConsoleKey.Escape, '\u001b', false, false, false));
-        return 1;
+        // ESC followed by a character is Alt with that character, which is how most terminals send Alt+letter. ESC followed
+        // by ESC is a plain Escape, and the second ESC is read on its own.
+        if (rest[1] == '\u001b')
+        {
+            messages.Add(new KeyMsg(ConsoleKey.Escape, '\u001b', false, false, false));
+            return 1;
+        }
+
+        messages.Add(KeyFor(input[index + 1]) with { Alt = true });
+        return 2;
     }
 
     /// <summary>What an escape sequence that has not finished is worth. While more input may come it waits, which is 0 characters
