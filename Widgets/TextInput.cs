@@ -142,6 +142,18 @@ public record struct TextInputState
     /// Control plus Alt, and AltGr types characters on many keyboard layouts.</summary>
     internal static bool IsAltShortcut(KeyMsg key) => key.Alt && !key.Control;
 
+    /// <summary>Copy-on-select, an option that is off unless <paramref name="enabled"/> is true. After a key has changed the selected
+    /// text to something non-empty, this returns a command that copies it through <paramref name="clipboard"/>. Otherwise it returns
+    /// null: typing, collapsing a selection, or a selection whose text did not change copies nothing.</summary>
+    public static Cmd? CopyOnSelect(bool enabled, TextInputState before, TextInputState after, IClipboard clipboard)
+    {
+        if (!enabled || !after.HasSelection)
+            return null;
+
+        var selected = after.SelectedText;
+        return selected == before.SelectedText ? null : Cmds.SetClipboard(clipboard, selected);
+    }
+
     internal static string ToSingleLine(string text)
     {
         var sb = new StringBuilder(text.Length);

@@ -82,6 +82,16 @@ public readonly record struct FormInputs
     /// <summary>The form with the selected text in the focused field removed. Unchanged when nothing is selected.</summary>
     public FormInputs Cut() => Edit(state => state.DeleteSelection());
 
+    /// <summary>Copy-on-select for a form, an option that is off unless <paramref name="enabled"/> is true. It applies the rule of
+    /// <see cref="TextInputState.CopyOnSelect"/> to the focused field. Moving focus copies nothing.</summary>
+    public static Cmd? CopyOnSelect(bool enabled, FormInputs before, FormInputs after, IClipboard clipboard)
+    {
+        if (!enabled || after.Focus.Focused is not { } id || before.Focus.Focused != id)
+            return null;
+
+        return TextInputState.CopyOnSelect(enabled, before.StateOf(id), after.StateOf(id), clipboard);
+    }
+
     /// <summary>The form after one message. Tab and Shift+Tab move focus between the enabled fields. Other keys go to the focused
     /// field, so Enter and the other control keys are left for the model to decide on. Pasted text is inserted into the
     /// focused field. Any other message returns the form unchanged.</summary>

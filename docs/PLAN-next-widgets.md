@@ -30,12 +30,12 @@ Contracts:
 - Start on a finished timer does nothing; Reset() restarts it. Negative Duration throws.
 - TimerView draws Remaining with the same format as the stopwatch; FinishedStyle optionally replaces the style when done.
 
-## 4. Copy-on-select option (not started)
-Reading taken: "highlighting to copy automatically" = an option where making a selection copies it. Off by default.
+## 4. Copy-on-select option (done for text fields and forms, 27 Nov)
+Reading taken: "highlighting to copy automatically" = an option where making a selection copies it. Decided 27 Nov: yes, gated by a flag, off by default.
 Scope to decide with you:
-- [ ] Which widgets: TextInput and TextArea first (they have selection). Viewport/LogViewport have no selection yet.
-- [ ] Trigger: a selection made with keys (Shift+arrows, Ctrl+A) copies when it is made. Mouse selection does not exist yet on any widget.
-- [ ] Output: a Cmd (Cmds.SetClipboard), so the copy stays a command and is testable. Off unless the widget option is set.
+- [x] Which widgets: TextInput and FormInputs (the focused field). TextArea has no selection yet (roadmap item B), so it is not covered. Viewport and LogViewport have none either.
+- [x] Trigger: keyboard selection only (Shift with a movement key, Ctrl+A). It copies each time the selected text changes to something non-empty, so a held Shift+arrow writes the clipboard once per step. Mouse selection does not exist yet on any widget.
+- [x] Output: a Cmd (Cmds.SetClipboard) that the model returns, so the copy stays a command and is testable. Off unless the enabled flag is set. Tests: CopyOnSelectTests.
 Not the same as word-level highlighting in diffs (still a separate item; needs a decision on word boundaries first).
 
 ## 5. Widget catalogue in the demo (not started)
@@ -56,4 +56,5 @@ The review found defects in the widgets above and in the text fields. All were c
 - [x] TimerState accepted a clock already past its duration. Fix: the constructor settles it (held at the duration, stopped).
 - [x] Windows clipboard round trip (opt-in, OPENTAIL_TEST_SYSTEM_CLIPBOARD=1): passes on net10 and net11, 2 results, 0 skipped. The clipboard text was saved and restored.
 - [x] CI on d6c1a7e (from the review): 5 of 5 jobs passed. Ubuntu: 1,710 passed, 2 skipped (the two opt-in clipboard tests).
-- [ ] Open decision: whether copy-on-select (section 4) and the demo catalogue (section 5) are worth doing before release. Neither is needed for the core library.
+- [x] Decided 27 Nov: copy-on-select is worth doing, gated by a flag (section 4, done for text fields and forms).
+- [ ] Open: the demo catalogue (section 5) is still to do; it is not needed for the core library.
