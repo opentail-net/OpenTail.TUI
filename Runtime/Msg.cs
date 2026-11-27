@@ -6,6 +6,10 @@ public interface IMsg
 
 public sealed record KeyMsg(ConsoleKey Key, char Char, bool Shift, bool Alt, bool Control) : IMsg;
 
+/// <summary>Text pasted in one go, between the bracketed-paste markers. It arrives whole rather than as one key per
+/// character, so a large paste is one message, and an escape-like sequence inside it stays text.</summary>
+public sealed record PasteMsg(string Text) : IMsg;
+
 public enum MouseButton
 {
     Left,

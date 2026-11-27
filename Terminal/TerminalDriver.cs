@@ -63,6 +63,7 @@ internal sealed class TerminalDriver
 
         EnterAltScreen();
         HideCursor();
+        EnableBracketedPaste();
         _inputTask = Task.Run(async () =>
         {
             try
@@ -83,6 +84,28 @@ internal sealed class TerminalDriver
     /// reading the keyboard.</summary>
     internal bool IsInteractive => _interactive;
 
+    private bool _bracketedPaste;
+
+    /// <summary>Asks the terminal to wrap pasted text in markers, so a paste arrives as one <see cref="PasteMsg"/> and
+    /// not as one key per character. Terminals that do not know the mode ignore it.</summary>
+    internal void EnableBracketedPaste()
+    {
+        if (!_interactive || _bracketedPaste)
+            return;
+
+        _output.Write(Esc + "[?2004h");
+        _bracketedPaste = true;
+    }
+
+    internal void DisableBracketedPaste()
+    {
+        if (!_bracketedPaste)
+            return;
+
+        _output.Write(Esc + "[?2004l");
+        _bracketedPaste = false;
+    }
+
     public void Stop()
     {
         // The input reader goes first. It can still set the console's input mode when it starts, so the restore below
@@ -92,6 +115,7 @@ internal sealed class TerminalDriver
         // Each restoration step runs on its own. A step that throws must not stop the others, or a failed write
         // could leave the cursor hidden or the console in raw input mode.
         BestEffort(ShowCursor);
+        BestEffort(DisableBracketedPaste);
         BestEffort(ExitAltScreen);
         BestEffort(NativeConsole.RestoreMode);
         BestEffort(RestoreOutputEncoding);
