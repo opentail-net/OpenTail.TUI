@@ -2,6 +2,8 @@ namespace OpenTail.TUI.Tests;
 
 // One test per defect fixed after the review of this library. Each pins the corrected behaviour
 // so the defect cannot come back unnoticed.
+// Runs TuiApp, which owns the process terminal, so it shares a collection with the other terminal tests.
+[Collection("TerminalOwner")]
 public class ReviewFixTests
 {
     private static string Row(CellBuffer buffer, int y = 0)

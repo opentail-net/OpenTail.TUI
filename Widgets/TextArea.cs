@@ -28,9 +28,31 @@ public record struct TextAreaState
 
     public int Cursor { get; init; }
 
+    /// <summary>The display column that Up and Down try to keep. It survives a run of vertical moves, so the cursor
+    /// returns to its column after a shorter line. Any other key clears it.</summary>
+    public int? PreferredColumn { get; init; }
+
     public static readonly TextAreaState Empty = new(string.Empty, 0);
 
     public TextAreaState HandleKey(KeyMsg key)
+    {
+        if (key.Key is ConsoleKey.UpArrow or ConsoleKey.DownArrow)
+            return MoveVerticalKeepingColumn(key.Key == ConsoleKey.UpArrow ? -1 : 1);
+
+        return HandleEdit(key) with { PreferredColumn = null };
+    }
+
+    private TextAreaState MoveVerticalKeepingColumn(int delta)
+    {
+        var value = Value;
+        var cursor = TextInputState.ClampToTextElementBoundary(value, Cursor);
+
+        // Measured in display columns, so a line of CJK text lines up with a line of Latin text.
+        var column = PreferredColumn ?? TextWidth.MeasureText(value[LineStart(value, cursor)..cursor]);
+        return this with { Cursor = MoveVertical(value, cursor, delta, column), PreferredColumn = column };
+    }
+
+    private TextAreaState HandleEdit(KeyMsg key)
     {
         var cursor = TextInputState.ClampToTextElementBoundary(Value, Cursor);
 
@@ -41,12 +63,6 @@ public record struct TextAreaState
 
             case ConsoleKey.RightArrow:
                 return this with { Cursor = TextInputState.NextTextElementBoundary(Value, cursor) };
-
-            case ConsoleKey.UpArrow:
-                return this with { Cursor = MoveVertical(Value, cursor, -1) };
-
-            case ConsoleKey.DownArrow:
-                return this with { Cursor = MoveVertical(Value, cursor, 1) };
 
             case ConsoleKey.Home:
                 return this with { Cursor = LineStart(Value, cursor) };
@@ -108,10 +124,9 @@ public record struct TextAreaState
         return end < 0 ? value.Length : end;
     }
 
-    private static int MoveVertical(string value, int cursor, int delta)
+    private static int MoveVertical(string value, int cursor, int delta, int column)
     {
         var lineStart = LineStart(value, cursor);
-        var column = cursor - lineStart;
 
         int targetLineStart;
         if (delta < 0)
@@ -129,7 +144,29 @@ public record struct TextAreaState
         }
 
         var targetLineEnd = LineEnd(value, targetLineStart);
-        return Math.Min(targetLineStart + column, targetLineEnd);
+        return IndexAtColumn(value, targetLineStart, targetLineEnd, column);
+    }
+
+    /// <summary>The boundary in the line that sits at, or just before, <paramref name="column"/> display columns from
+    /// the line's start. A glyph that would cross the column is left for the next position.</summary>
+    private static int IndexAtColumn(string value, int lineStart, int lineEnd, int column)
+    {
+        var line = value[lineStart..lineEnd];
+        var width = 0;
+        var index = lineStart;
+        var elements = StringInfo.GetTextElementEnumerator(line);
+        while (elements.MoveNext())
+        {
+            var element = elements.GetTextElement();
+            var elementWidth = TextWidth.MeasureText(element);
+            if (width + elementWidth > column)
+                break;
+
+            width += elementWidth;
+            index += element.Length;
+        }
+
+        return index;
     }
 }
 

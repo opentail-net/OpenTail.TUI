@@ -9,26 +9,43 @@ internal sealed class TerminalDriver
     private const string Esc = "";
 
     private readonly ChannelWriter<IMsg> _writer;
+    private readonly TextWriter _output;
+    private readonly bool _interactive;
     private bool _cursorHidden;
     private bool _altScreenActive;
     private Encoding? _originalOutputEncoding;
 
     public TerminalDriver(ChannelWriter<IMsg> writer)
+        : this(writer, Console.Out, TerminalProfile.Current().IsInteractive)
+    {
+    }
+
+    /// <summary>Takes the output stream and the interactivity decision from the caller. When the terminal is not
+    /// interactive (output redirected to a file or pipe, or TERM=dumb) no escape sequences and no frames are
+    /// written, so the output stays clean.</summary>
+    internal TerminalDriver(ChannelWriter<IMsg> writer, TextWriter output, bool interactive)
     {
         _writer = writer;
+        _output = output;
+        _interactive = interactive;
     }
 
     /// <summary>Starts the input reader. An unexpected failure in it is passed to <paramref name="onFault"/>
     /// (it used to end the task silently, which left the keyboard dead).</summary>
     public void Start(CancellationToken cancellationToken, Action<Exception>? onFault = null)
     {
-        try { _originalOutputEncoding ??= Console.OutputEncoding; } catch (IOException) { }
-        Console.OutputEncoding = Encoding.UTF8;
-        // Without this, Ctrl+C fires the CLR's default SIGINT-style termination and bypasses
-        // Stop() entirely, leaving alt-screen mode and a hidden cursor active after the process
-        // exits. Only affects the managed Console.ReadKey fallback path — the native input loop
-        // (when available) is protected by clearing ENABLE_PROCESSED_INPUT in NativeConsole.
-        try { Console.TreatControlCAsInput = true; } catch (IOException) { }
+        if (_interactive)
+        {
+            try { _originalOutputEncoding ??= Console.OutputEncoding; } catch (IOException) { }
+            try { Console.OutputEncoding = Encoding.UTF8; } catch (IOException) { }
+
+            // Without this, Ctrl+C fires the CLR's default SIGINT-style termination and bypasses
+            // Stop() entirely, leaving alt-screen mode and a hidden cursor active after the process
+            // exits. Only affects the managed Console.ReadKey fallback path — the native input loop
+            // (when available) is protected by clearing ENABLE_PROCESSED_INPUT in NativeConsole.
+            try { Console.TreatControlCAsInput = true; } catch (IOException) { }
+        }
+
         EnterAltScreen();
         HideCursor();
         _ = Task.Run(async () =>
@@ -49,22 +66,32 @@ internal sealed class TerminalDriver
 
     public void Stop()
     {
+        // Each restoration step runs on its own. A step that throws must not stop the others, or a failed write
+        // could leave the cursor hidden or the console in raw input mode.
+        BestEffort(ShowCursor);
+        BestEffort(ExitAltScreen);
+        BestEffort(NativeConsole.RestoreMode);
+        BestEffort(RestoreOutputEncoding);
+        BestEffort(() => Console.TreatControlCAsInput = false);
+    }
+
+    /// <summary>Start switches the console to UTF-8. The shell that launched the app keeps that code page, so the
+    /// original one goes back here.</summary>
+    private void RestoreOutputEncoding()
+    {
+        if (_originalOutputEncoding is { } original)
+            Console.OutputEncoding = original;
+    }
+
+    private static void BestEffort(Action step)
+    {
         try
         {
-            ShowCursor();
-            ExitAltScreen();
-            NativeConsole.RestoreMode();
+            step();
         }
-        finally
+        catch (Exception)
         {
-            // Start switches the console to UTF-8. The shell that launched the app keeps that code page, so put back
-            // the original one. The finally also means a failing write cannot skip restoring the input mode.
-            if (_originalOutputEncoding is { } original)
-            {
-                try { Console.OutputEncoding = original; } catch (IOException) { }
-            }
-
-            try { Console.TreatControlCAsInput = false; } catch (IOException) { }
+            // Restoration is best effort by design: the next step still runs.
         }
     }
 
@@ -85,9 +112,12 @@ internal sealed class TerminalDriver
 
     public void ApplyPatches(IReadOnlyList<CellPatch> patches)
     {
+        if (!_interactive)
+            return;
+
         var sequence = AnsiWriter.BuildPatches(patches);
         if (sequence.Length > 0)
-            Console.Out.Write(sequence);
+            _output.Write(sequence);
     }
 
     /// <summary>Hard-clears the real screen. Cell-diff patches alone assume the terminal's actual
@@ -97,34 +127,37 @@ internal sealed class TerminalDriver
     /// once whenever <see cref="TuiApp"/> detects a size change, before the next full repaint.</summary>
     public void Clear()
     {
-        Console.Out.Write(Esc + "[2J" + Esc + "[3J" + Esc + "[H");
+        if (!_interactive)
+            return;
+
+        _output.Write(Esc + "[2J" + Esc + "[3J" + Esc + "[H");
     }
 
     public void HideCursor()
     {
-        if (_cursorHidden) return;
-        Console.Out.Write(Esc + "[?25l");
+        if (!_interactive || _cursorHidden) return;
+        _output.Write(Esc + "[?25l");
         _cursorHidden = true;
     }
 
     public void ShowCursor()
     {
         if (!_cursorHidden) return;
-        Console.Out.Write(Esc + "[?25h");
+        _output.Write(Esc + "[?25h");
         _cursorHidden = false;
     }
 
     public void EnterAltScreen()
     {
-        if (_altScreenActive) return;
-        Console.Out.Write(Esc + "[?1049h");
+        if (!_interactive || _altScreenActive) return;
+        _output.Write(Esc + "[?1049h");
         _altScreenActive = true;
     }
 
     public void ExitAltScreen()
     {
         if (!_altScreenActive) return;
-        Console.Out.Write(Esc + "[?1049l");
+        _output.Write(Esc + "[?1049l");
         _altScreenActive = false;
     }
 

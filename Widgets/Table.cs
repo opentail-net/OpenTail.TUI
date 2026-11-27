@@ -55,6 +55,14 @@ public sealed class Table(
         var widths = ResolveWidths(columns, area.Width - (bordered ? 2 : 0));
         var divStyle = dividerStyle ?? headerStyle;
 
+        // Every border and fill cell goes through here, so nothing lands outside the area. A table narrower than
+        // its borders and separators used to draw them past the right edge.
+        void Put(int x, int y, Rune rune, Style style)
+        {
+            if (x >= area.X && x < area.Right && y >= area.Y && y < area.Bottom)
+                buffer.SetCell(x, y, rune, style);
+        }
+
         char[] runes = borderType switch
         {
             BorderType.Square => SquareBorders,
@@ -79,26 +87,26 @@ public sealed class Table(
         var y = area.Y;
         if (bordered)
         {
-            buffer.SetCell(area.X, y, TopLeft, divStyle);
+            Put(area.X, y, TopLeft, divStyle);
             int curX = area.X + 1;
             for (var c = 0; c < columns.Count; c++)
             {
-                for (int i = 0; i < widths[c]; i++) buffer.SetCell(curX++, y, Horizontal, divStyle);
-                if (c < columns.Count - 1) buffer.SetCell(curX++, y, TopTee, divStyle);
+                for (int i = 0; i < widths[c]; i++) Put(curX++, y, Horizontal, divStyle);
+                if (c < columns.Count - 1) Put(curX++, y, TopTee, divStyle);
             }
-            buffer.SetCell(curX, y, TopRight, divStyle);
+            Put(curX, y, TopRight, divStyle);
             y++;
         }
 
         var x = bordered ? area.X + 1 : area.X;
-        if (bordered) buffer.SetCell(area.X, y, Vertical, divStyle);
+        if (bordered) Put(area.X, y, Vertical, divStyle);
         for (var c = 0; c < columns.Count; c++)
         {
             DrawAligned(buffer, x, y, columns[c].Header, headerStyle, widths[c], columns[c].Alignment);
             x += widths[c];
             if (bordered || c < columns.Count - 1)
             {
-                buffer.SetCell(x, y, Vertical, divStyle);
+                Put(x, y, Vertical, divStyle);
                 x++;
             }
         }
@@ -108,19 +116,19 @@ public sealed class Table(
         {
             if (bordered)
             {
-                buffer.SetCell(area.X, y, LeftTee, divStyle);
+                Put(area.X, y, LeftTee, divStyle);
                 int curX = area.X + 1;
                 for (var c = 0; c < columns.Count; c++)
                 {
-                    for (int i = 0; i < widths[c]; i++) buffer.SetCell(curX++, y, Horizontal, divStyle);
-                    if (c < columns.Count - 1) buffer.SetCell(curX++, y, Cross, divStyle);
+                    for (int i = 0; i < widths[c]; i++) Put(curX++, y, Horizontal, divStyle);
+                    if (c < columns.Count - 1) Put(curX++, y, Cross, divStyle);
                 }
-                buffer.SetCell(curX, y, RightTee, divStyle);
+                Put(curX, y, RightTee, divStyle);
             }
             else
             {
                 for (var col = area.X; col < area.Right; col++)
-                    buffer.SetCell(col, y, Horizontal, divStyle);
+                    Put(col, y, Horizontal, divStyle);
             }
             y++;
         }
@@ -138,7 +146,7 @@ public sealed class Table(
             var row = rows[rowIndex];
 
             x = bordered ? area.X + 1 : area.X;
-            if (bordered) buffer.SetCell(area.X, y, Vertical, divStyle);
+            if (bordered) Put(area.X, y, Vertical, divStyle);
             
             var isSelected = selectedIndex.HasValue && selectedIndex.Value == rowIndex;
 
@@ -162,7 +170,7 @@ public sealed class Table(
                 // Fill background
                 for (int i = 0; i < colWidth; i++)
                 {
-                    buffer.SetCell(x + i, y, new Rune(' '), style);
+                    Put(x + i, y, new Rune(' '), style);
                 }
 
                 if (c < row.Count)
@@ -172,7 +180,7 @@ public sealed class Table(
                 x += colWidth;
                 if (bordered || c < columns.Count - 1)
                 {
-                    buffer.SetCell(x, y, Vertical, divStyle);
+                    Put(x, y, Vertical, divStyle);
                     x++;
                 }
             }
@@ -181,14 +189,14 @@ public sealed class Table(
 
         if (bordered && y < area.Bottom)
         {
-            buffer.SetCell(area.X, y, BottomLeft, divStyle);
+            Put(area.X, y, BottomLeft, divStyle);
             int curX = area.X + 1;
             for (var c = 0; c < columns.Count; c++)
             {
-                for (int i = 0; i < widths[c]; i++) buffer.SetCell(curX++, y, Horizontal, divStyle);
-                if (c < columns.Count - 1) buffer.SetCell(curX++, y, BottomTee, divStyle);
+                for (int i = 0; i < widths[c]; i++) Put(curX++, y, Horizontal, divStyle);
+                if (c < columns.Count - 1) Put(curX++, y, BottomTee, divStyle);
             }
-            buffer.SetCell(curX, y, BottomRight, divStyle);
+            Put(curX, y, BottomRight, divStyle);
         }
     }
 

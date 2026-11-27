@@ -83,7 +83,7 @@ public sealed class CheckboxList(
             var box = item.IsChecked ? "[x]" : "[ ]";
             var checkStyle = item.IsChecked ? actualCheckedStyle : style;
             
-            buffer.SetText(area.X, row, box, checkStyle, 3);
+            buffer.SetText(area.X, row, box, checkStyle, Math.Min(3, area.Width));
             
             var labelWidth = area.Width - 4;
             if (labelWidth > 0)

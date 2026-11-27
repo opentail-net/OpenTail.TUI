@@ -29,6 +29,9 @@ public sealed class TuiApp
     // The first internal failure. Set once; the loop is cancelled and RunAsync rethrows it.
     private Exception? _fault;
 
+    // 1 while an app owns the terminal. Process-wide, because the console mode it saves and restores is too.
+    private static int _runningApps;
+
     public TuiApp(IModel initialModel, Color? canvasBackground = null)
     {
         _canvasBackground = canvasBackground;
@@ -45,6 +48,24 @@ public sealed class TuiApp
     public void RequestQuit() => _channel.Writer.TryWrite(QuitMsg.Instance);
 
     public async Task RunAsync(CancellationToken cancellationToken = default)
+    {
+        // A process has one terminal. The native input reader and the saved console mode are process-wide, so a second
+        // app would overwrite the first one's saved mode and fight it for keys. The second app is refused instead.
+        if (Interlocked.CompareExchange(ref _runningApps, 1, 0) != 0)
+            throw new InvalidOperationException(
+                "Another TuiApp is already running in this process. A process has one terminal, so only one app can own it at a time.");
+
+        try
+        {
+            await RunCoreAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            Volatile.Write(ref _runningApps, 0);
+        }
+    }
+
+    private async Task RunCoreAsync(CancellationToken cancellationToken)
     {
         using var link = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _cts.Token);
         var token = link.Token;

@@ -136,6 +136,11 @@ public sealed class MessageLoop
 
             if (result is not null)
                 await _writer.WriteAsync(result, token).ConfigureAwait(false);
+
+            // A sequence is a series of steps toward one goal. Once a step asks the app to quit, the later steps
+            // are not run, so they cannot emit messages after the app has started shutting down.
+            if (result is QuitMsg)
+                return;
         }
     }
 }

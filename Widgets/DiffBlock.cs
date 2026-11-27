@@ -150,7 +150,8 @@ public sealed class DiffBlock(
         if (numberWidth > 0)
         {
             var numberText = FormatLineNumber(line, numberWidth);
-            buffer.SetText(area.X, y, numberText, theme.Muted, numberWidth);
+            // The number column is clipped to the area too; its width can exceed a narrow area.
+            buffer.SetText(area.X, y, numberText, theme.Muted, Math.Min(numberWidth, area.Width));
             textX += numberWidth + 1;
         }
 
