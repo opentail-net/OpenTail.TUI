@@ -87,7 +87,8 @@ public readonly record struct TextBudget(int Width, int Height)
 
     private void WrapOneLine(string rawLine, List<string> wrapped)
     {
-        if (rawLine.Length == 0)
+        // A whitespace-only line still takes a row: it becomes a blank line instead of vanishing.
+        if (string.IsNullOrWhiteSpace(rawLine))
         {
             wrapped.Add(string.Empty);
             return;

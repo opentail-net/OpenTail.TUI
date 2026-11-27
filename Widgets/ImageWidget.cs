@@ -21,7 +21,20 @@ public sealed class ImageWidget : IWidget
     /// deliberately over pulling in an image-decoding package: it's simple enough to parse
     /// correctly by hand (no compression, no color-space conversion), so this stays
     /// dependency-free. Any image editor can save/convert to BMP (MS Paint's default format).</summary>
-    public static ImageWidget FromBmpFile(string path) => new(DecodeBmp(File.ReadAllBytes(path)));
+    public static ImageWidget FromBmpFile(string path) => new(DecodeBmp(ReadBmpFile(path)));
+
+    /// <summary>Largest BMP file accepted, and the largest image in pixels. Files come from disk and
+    /// their headers are untrusted, so the decoder must not allocate without limit.</summary>
+    private const long MaxBmpFileBytes = 64L * 1024 * 1024;
+    private const long MaxBmpPixels = 16_000_000;
+
+    private static byte[] ReadBmpFile(string path)
+    {
+        if (new FileInfo(path).Length > MaxBmpFileBytes)
+            throw new NotSupportedException($"BMP file is larger than {MaxBmpFileBytes / (1024 * 1024)} MB.");
+
+        return File.ReadAllBytes(path);
+    }
 
     /// <summary>Decodes a BMP file and downsamples it to fit inside the requested pixel bounds,
     /// preserving aspect ratio. <see cref="Render"/> intentionally crops rather than scales so its
@@ -32,7 +45,7 @@ public sealed class ImageWidget : IWidget
         if (maxPixelWidth <= 0 || maxPixelHeight <= 0)
             return new ImageWidget(new Color[0, 0]);
 
-        var pixels = DecodeBmp(File.ReadAllBytes(path));
+        var pixels = DecodeBmp(ReadBmpFile(path));
         return new ImageWidget(FitPixels(pixels, maxPixelWidth, maxPixelHeight));
     }
 
@@ -47,12 +60,16 @@ public sealed class ImageWidget : IWidget
         if (dibHeaderSize < 40 || data.Length < FileHeaderSize + dibHeaderSize)
             throw new NotSupportedException($"Unsupported BMP header size ({dibHeaderSize}); only BITMAPINFOHEADER (40 bytes) or newer is supported.");
 
+        if (pixelDataOffset < FileHeaderSize + dibHeaderSize || pixelDataOffset >= data.Length)
+            throw new NotSupportedException($"Invalid BMP pixel-data offset ({pixelDataOffset}).");
+
         var width = BitConverter.ToInt32(data, 18);
         var heightRaw = BitConverter.ToInt32(data, 22);
         var bitsPerPixel = BitConverter.ToInt16(data, 28);
         var compression = BitConverter.ToInt32(data, 30);
 
-        if (width <= 0 || heightRaw == 0)
+        // int.MinValue has no positive counterpart, so Math.Abs would overflow on it.
+        if (width <= 0 || heightRaw == 0 || heightRaw == int.MinValue)
             throw new NotSupportedException($"Invalid BMP dimensions ({width}x{heightRaw}).");
         if (compression != 0)
             throw new NotSupportedException("Only uncompressed (BI_RGB) BMP files are supported.");
@@ -60,6 +77,9 @@ public sealed class ImageWidget : IWidget
             throw new NotSupportedException($"Only 24-bit and 32-bit BMP files are supported (got {bitsPerPixel}-bit).");
 
         var height = Math.Abs(heightRaw);
+        if ((long)width * height > MaxBmpPixels)
+            throw new NotSupportedException($"BMP image is too large ({width}x{height}); the limit is {MaxBmpPixels} pixels.");
+
         var topDown = heightRaw < 0;
         var bytesPerPixel = bitsPerPixel / 8;
         var rowStride = ((width * bytesPerPixel + 3) / 4) * 4; // BMP rows are padded to a 4-byte boundary

@@ -7,6 +7,12 @@ namespace OpenTail.TUI.Runtime;
 /// Update loop — a capped-fps ticker repaints from whatever the model's current state is, and
 /// diffs against the last-painted frame, so redraw timing can never desync from input handling.
 /// </summary>
+/// <remarks>
+/// If rendering or the input reader fails, the app stops and <see cref="RunAsync"/> throws an
+/// <see cref="InvalidOperationException"/> that wraps the original failure. Before this, a failed
+/// render left the screen frozen while input was still accepted, and a failed input reader left
+/// the keyboard dead. The terminal is restored in every case.
+/// </remarks>
 public sealed class TuiApp
 {
     private const int RenderFramesPerSecond = 30;
@@ -19,6 +25,9 @@ public sealed class TuiApp
 
     private CellBuffer? _lastPainted;
     private readonly Color? _canvasBackground;
+
+    // The first internal failure. Set once; the loop is cancelled and RunAsync rethrows it.
+    private Exception? _fault;
 
     public TuiApp(IModel initialModel, Color? canvasBackground = null)
     {
@@ -40,17 +49,20 @@ public sealed class TuiApp
         using var link = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _cts.Token);
         var token = link.Token;
 
-        _driver.Start(token);
-        _resizePoller.Start(token);
-
-        var initCmd = _loop.Start();
-        if (initCmd is not null)
-            _loop.RunCommand(initCmd, token);
-
-        var renderTask = RunRenderLoopAsync(token);
-
+        Task? renderTask = null;
         try
         {
+            // Everything that changes terminal state runs inside this try, so the finally below
+            // restores it even when the model's Init or the driver's startup throws.
+            _driver.Start(token, Fail);
+            _resizePoller.Start(token);
+
+            var initCmd = _loop.Start();
+            if (initCmd is not null)
+                _loop.RunCommand(initCmd, token);
+
+            renderTask = RunRenderLoopAsync(token);
+
             await foreach (var msg in _channel.Reader.ReadAllAsync(token).ConfigureAwait(false))
             {
                 if (msg is QuitMsg)
@@ -70,18 +82,25 @@ public sealed class TuiApp
             _cts.Cancel();
             try
             {
-                await renderTask.ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
+                if (renderTask is not null)
+                    await renderTask.ConfigureAwait(false);
             }
             finally
             {
-                // Must run even if the render loop faulted with something other than
-                // OperationCanceledException — otherwise alt-screen/cursor state is never restored.
+                // Runs on every path, including a model exception that escapes Dispatch or Init.
                 _driver.Stop();
             }
         }
+
+        if (Volatile.Read(ref _fault) is { } fault)
+            throw new InvalidOperationException("The terminal UI stopped after an internal failure. See the inner exception.", fault);
+    }
+
+    /// <summary>Records the first internal failure and stops the app. Safe to call from any thread.</summary>
+    private void Fail(Exception ex)
+    {
+        Interlocked.CompareExchange(ref _fault, ex, null);
+        _cts.Cancel();
     }
 
     private async Task RunRenderLoopAsync(CancellationToken token)
@@ -89,15 +108,20 @@ public sealed class TuiApp
         var interval = TimeSpan.FromSeconds(1.0 / RenderFramesPerSecond);
         using var timer = new PeriodicTimer(interval);
 
-        Render();
-
         try
         {
+            Render();
+
             while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false))
                 Render();
         }
         catch (OperationCanceledException)
         {
+        }
+        catch (Exception ex)
+        {
+            // A failed View or paint must not leave the screen frozen while input keeps working.
+            Fail(ex);
         }
     }
 

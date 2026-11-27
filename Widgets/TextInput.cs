@@ -160,11 +160,18 @@ public sealed class TextInput(TextInputState state, Style style, Style cursorSty
             return 0;
 
         cursor = Math.Clamp(cursor, 0, value.Length);
+        // Element starts are computed once. Re-parsing the string for every element made this
+        // quadratic on long input. Callers pass a cursor already clamped to an element boundary.
+        var starts = StringInfo.ParseCombiningCharacters(value);
+        var index = starts.Length - 1;
         var offset = cursor;
         var width = 0;
         while (offset > 0)
         {
-            var previous = TextInputState.PreviousTextElementBoundary(value, offset);
+            while (index >= 0 && starts[index] >= offset)
+                index--;
+
+            var previous = index >= 0 ? starts[index] : 0;
             var element = value[previous..offset];
             var elementWidth = TextWidth.MeasureText(element);
             if (width + elementWidth > visibleWidth - 1)

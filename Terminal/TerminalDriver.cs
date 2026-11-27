@@ -17,7 +17,9 @@ internal sealed class TerminalDriver
         _writer = writer;
     }
 
-    public void Start(CancellationToken cancellationToken)
+    /// <summary>Starts the input reader. An unexpected failure in it is passed to <paramref name="onFault"/>
+    /// (it used to end the task silently, which left the keyboard dead).</summary>
+    public void Start(CancellationToken cancellationToken, Action<Exception>? onFault = null)
     {
         Console.OutputEncoding = Encoding.UTF8;
         // Without this, Ctrl+C fires the CLR's default SIGINT-style termination and bypasses
@@ -27,7 +29,20 @@ internal sealed class TerminalDriver
         try { Console.TreatControlCAsInput = true; } catch (IOException) { }
         EnterAltScreen();
         HideCursor();
-        _ = Task.Run(() => RunInputLoopAsync(cancellationToken), cancellationToken);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await RunInputLoopAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                onFault?.Invoke(ex);
+            }
+        }, cancellationToken);
     }
 
     public void Stop()

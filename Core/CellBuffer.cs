@@ -23,11 +23,19 @@ public sealed class CellBuffer
         Array.Fill(_cells, Cell.Empty);
     }
 
+    /// <summary>Cell at (x, y). Coordinates outside the buffer read as <see cref="Cell.Empty"/> and
+    /// writes outside it are ignored. (An out-of-range x used to wrap into the next row.)</summary>
     public Cell this[int x, int y]
     {
-        get => _cells[(y * Width) + x];
-        set => _cells[(y * Width) + x] = value;
+        get => InBounds(x, y) ? _cells[(y * Width) + x] : Cell.Empty;
+        set
+        {
+            if (InBounds(x, y))
+                _cells[(y * Width) + x] = value;
+        }
     }
+
+    private bool InBounds(int x, int y) => x >= 0 && x < Width && y >= 0 && y < Height;
 
     public void Clear() => Array.Fill(_cells, Cell.Empty);
 
@@ -63,8 +71,13 @@ public sealed class CellBuffer
 
     public void SetCell(int x, int y, Rune rune, Style style)
     {
-        if (x < 0 || x >= Width || y < 0 || y >= Height)
+        if (!InBounds(x, y))
             return;
+
+        // Overwriting the right half of a wide glyph would leave its left half on screen, so the
+        // new cell would be drawn over half a glyph. Blank the left half so the terminal repaints it.
+        if (this[x, y].Rune == TextWidth.WideContinuation && rune != TextWidth.WideContinuation && x > 0)
+            this[x - 1, y] = this[x - 1, y] with { Rune = new Rune(' ') };
 
         this[x, y] = new Cell(rune, style);
     }
@@ -93,12 +106,22 @@ public sealed class CellBuffer
             if (consumed + width > maxWidth)
                 break;
 
-            if (column < 0 || column + width > Width)
+            // Stop at the right edge; never draw half of a wide glyph there.
+            if (column + width > Width)
                 break;
 
-            SetCell(column, y, rune, style);
-            if (width == 2)
-                SetCell(column + 1, y, TextWidth.WideContinuation, style);
+            if (column >= 0)
+            {
+                SetCell(column, y, rune, style);
+                if (width == 2)
+                    SetCell(column + 1, y, TextWidth.WideContinuation, style);
+            }
+            else if (column + width > 0)
+            {
+                // A wide glyph straddling the left edge: only its right half is visible, and that half
+                // cannot show the glyph, so the visible cell is blanked.
+                SetCell(0, y, new Rune(' '), style);
+            }
 
             column += width;
             consumed += width;

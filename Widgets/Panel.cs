@@ -65,9 +65,10 @@ public sealed class Panel(
             
             if (titleWidth > area.Width - 2)
             {
-                titleWidth = area.Width - 2;
-                // Basic truncation for width
-                paddedTitle = paddedTitle.Substring(0, titleWidth);
+                // Truncate by display width. Cutting by string index breaks on wide characters,
+                // which take two columns per character.
+                paddedTitle = TextWidth.Truncate(paddedTitle, area.Width - 2, string.Empty);
+                titleWidth = TextWidth.MeasureText(paddedTitle);
             }
 
             var titleX = titleAlignment switch

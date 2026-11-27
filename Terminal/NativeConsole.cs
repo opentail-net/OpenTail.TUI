@@ -123,6 +123,30 @@ internal static partial class NativeConsole
         }
     }
 
+    /// <summary>Top-left corner of the visible window within the screen buffer, or (0, 0) if it is unknown.</summary>
+    private static (int Left, int Top) WindowOrigin()
+    {
+        try
+        {
+            var outputHandle = GetStdHandle(StdOutputHandle);
+            if (outputHandle == nint.Zero || outputHandle == new nint(-1))
+                return (0, 0);
+
+            if (!GetConsoleScreenBufferInfo(outputHandle, out var info))
+                return (0, 0);
+
+            return (info.Window.Left, info.Window.Top);
+        }
+        catch (DllNotFoundException)
+        {
+            return (0, 0);
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return (0, 0);
+        }
+    }
+
     public static ReadResult TryReadEvent(out ConsoleInputEvent evt)
     {
         evt = default;
@@ -147,17 +171,23 @@ internal static partial class NativeConsole
 
         if (record.EventType == MouseEventType)
         {
+            // The mouse position is in screen-buffer coordinates. Convert it to the visible window, so
+            // clicks in a scrolled buffer land where they are drawn.
+            var (originX, originY) = WindowOrigin();
+            var mouseX = record.MouseX - originX;
+            var mouseY = record.MouseY - originY;
+
             if (record.EventFlags == MouseWheeled)
             {
                 int delta = (short)(record.ButtonState >> 16);
                 if (delta > 0)
                 {
-                    evt = ConsoleInputEvent.FromMouse(record.MouseX, record.MouseY, Runtime.MouseButton.ScrollUp);
+                    evt = ConsoleInputEvent.FromMouse(mouseX, mouseY, Runtime.MouseButton.ScrollUp);
                     return ReadResult.Actionable;
                 }
                 if (delta < 0)
                 {
-                    evt = ConsoleInputEvent.FromMouse(record.MouseX, record.MouseY, Runtime.MouseButton.ScrollDown);
+                    evt = ConsoleInputEvent.FromMouse(mouseX, mouseY, Runtime.MouseButton.ScrollDown);
                     return ReadResult.Actionable;
                 }
             }
@@ -165,7 +195,7 @@ internal static partial class NativeConsole
             {
                 if ((record.ButtonState & FromLeft1stButtonPressed) != 0)
                 {
-                    evt = ConsoleInputEvent.FromMouse(record.MouseX, record.MouseY, Runtime.MouseButton.LeftDrag);
+                    evt = ConsoleInputEvent.FromMouse(mouseX, mouseY, Runtime.MouseButton.LeftDrag);
                     return ReadResult.Actionable;
                 }
             }
@@ -173,7 +203,7 @@ internal static partial class NativeConsole
             {
                 if ((record.ButtonState & FromLeft1stButtonPressed) != 0)
                 {
-                    evt = ConsoleInputEvent.FromMouse(record.MouseX, record.MouseY, Runtime.MouseButton.LeftDouble);
+                    evt = ConsoleInputEvent.FromMouse(mouseX, mouseY, Runtime.MouseButton.LeftDouble);
                     return ReadResult.Actionable;
                 }
             }
@@ -181,18 +211,18 @@ internal static partial class NativeConsole
             {
                 if ((record.ButtonState & FromLeft1stButtonPressed) != 0)
                 {
-                    evt = ConsoleInputEvent.FromMouse(record.MouseX, record.MouseY, Runtime.MouseButton.Left);
+                    evt = ConsoleInputEvent.FromMouse(mouseX, mouseY, Runtime.MouseButton.Left);
                     return ReadResult.Actionable;
                 }
 
                 if ((record.ButtonState & RightmostButtonPressed) != 0)
                 {
-                    evt = ConsoleInputEvent.FromMouse(record.MouseX, record.MouseY, Runtime.MouseButton.Right);
+                    evt = ConsoleInputEvent.FromMouse(mouseX, mouseY, Runtime.MouseButton.Right);
                     return ReadResult.Actionable;
                 }
 
                 // ButtonState == 0: all buttons released
-                evt = ConsoleInputEvent.FromMouse(record.MouseX, record.MouseY, Runtime.MouseButton.LeftRelease);
+                evt = ConsoleInputEvent.FromMouse(mouseX, mouseY, Runtime.MouseButton.LeftRelease);
                 return ReadResult.Actionable;
             }
         }

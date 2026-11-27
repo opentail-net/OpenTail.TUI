@@ -16,16 +16,18 @@ public readonly record struct Rect(int X, int Y, int Width, int Height)
     /// <summary>Splits off <paramref name="firstHeight"/> rows from the top; the remainder is returned as <c>Remainder</c>.</summary>
     public (Rect First, Rect Remainder) SplitRows(int firstHeight)
     {
-        firstHeight = Math.Clamp(firstHeight, 0, Height);
+        var height = Math.Max(0, Height);
+        firstHeight = Math.Clamp(firstHeight, 0, height);
         return (new Rect(X, Y, Width, firstHeight),
-                new Rect(X, Y + firstHeight, Width, Height - firstHeight));
+                new Rect(X, Y + firstHeight, Width, height - firstHeight));
     }
 
     /// <summary>Splits off <paramref name="firstWidth"/> columns from the left; the remainder is returned as <c>Remainder</c>.</summary>
     public (Rect First, Rect Remainder) SplitColumns(int firstWidth)
     {
-        firstWidth = Math.Clamp(firstWidth, 0, Width);
+        var width = Math.Max(0, Width);
+        firstWidth = Math.Clamp(firstWidth, 0, width);
         return (new Rect(X, Y, firstWidth, Height),
-                new Rect(X + firstWidth, Y, Width - firstWidth, Height));
+                new Rect(X + firstWidth, Y, width - firstWidth, Height));
     }
 }
