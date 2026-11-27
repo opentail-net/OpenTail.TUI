@@ -100,6 +100,33 @@ public record struct TextAreaState
         }
     }
 
+    /// <summary>Inserts pasted or typed text at the cursor. Line breaks are kept, and CRLF or CR become LF. Other control characters,
+    /// except tab, and directional overrides are dropped.</summary>
+    public TextAreaState Insert(string text)
+    {
+        var cleaned = ToMultiLine(text ?? string.Empty);
+        if (cleaned.Length == 0)
+            return this;
+
+        var cursor = TextInputState.ClampToTextElementBoundary(Value, Cursor);
+        return new TextAreaState(Value.Insert(cursor, cleaned), cursor + cleaned.Length);
+    }
+
+    internal static string ToMultiLine(string text)
+    {
+        var normalized = text.Replace("\r\n", "\n").Replace('\r', '\n');
+        var sb = new StringBuilder(normalized.Length);
+        foreach (var rune in normalized.EnumerateRunes())
+        {
+            if (rune.Value is 0x0A or 0x09)
+                sb.Append(rune);
+            else if (!Rune.IsControl(rune) && !TextWidth.IsDirectionalControl(rune))
+                sb.Append(rune);
+        }
+
+        return sb.ToString();
+    }
+
     /// <summary>Puts the cursor at <paramref name="index"/>, as a mouse click does. The remembered column is dropped too:
     /// it belongs to the position the cursor had before, so the next Up or Down starts from the new one.</summary>
     public TextAreaState MoveCursorTo(int index) =>

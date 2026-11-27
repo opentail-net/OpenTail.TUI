@@ -70,6 +70,32 @@ public record struct TextInputState
         }
     }
 
+    /// <summary>Inserts pasted or typed text at the cursor and leaves the cursor after it. A single-line field has no line to put a
+    /// line break on, so line breaks become spaces. Other control characters and directional overrides are dropped.</summary>
+    public TextInputState Insert(string text)
+    {
+        var cleaned = ToSingleLine(text ?? string.Empty);
+        if (cleaned.Length == 0)
+            return this;
+
+        var cursor = ClampToTextElementBoundary(Value, Cursor);
+        return new TextInputState(Value.Insert(cursor, cleaned), cursor + cleaned.Length);
+    }
+
+    internal static string ToSingleLine(string text)
+    {
+        var sb = new StringBuilder(text.Length);
+        foreach (var rune in text.Replace("\r\n", "\n").EnumerateRunes())
+        {
+            if (rune.Value is 0x0A or 0x0D or 0x09)
+                sb.Append(' ');
+            else if (!Rune.IsControl(rune) && !TextWidth.IsDirectionalControl(rune))
+                sb.Append(rune);
+        }
+
+        return sb.ToString();
+    }
+
     /// <summary>Sets the cursor to an absolute string index, clamped to the value's bounds —
     /// what a mouse click resolves to via <see cref="TextInput.HitTest"/>.</summary>
     public TextInputState MoveCursorTo(int index) => this with { Cursor = ClampToTextElementBoundary(Value, index) };
