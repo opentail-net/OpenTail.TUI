@@ -38,6 +38,50 @@ jobs:
       - name: Test
         run: dotnet test OpenTail.TUI.slnx -c Release --no-build --report-trx --report-trx-filename test-results-${{ matrix.os }}.trx
 
+      # A real pseudo-terminal check on Linux and macOS: the demo starts and stops, bracketed paste arrives as one message,
+      # typed keys and an arrow arrive as keys, and the terminal's settings are the same after the app as before it.
+      # Linux and macOS have different termios values, so this runs on both.
+      - name: Terminal checks under a pseudo-terminal (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -eu
+          dotnet build Demo/OpenTail.TUI.Demo.csproj -c Release -nologo -v q
+          DEMO="dotnet run --project Demo/OpenTail.TUI.Demo.csproj -c Release --no-build --"
+          run_in_pty() {
+            if [ "$(uname)" = "Darwin" ]; then
+              script -q /dev/null "$@"
+            else
+              script -q -c "$(printf '%q ' "$@")" /dev/null
+            fi
+          }
+          settings() { tr -d '\r' | tr ' ' '\n' | grep -E '^-?(icanon|echo|isig|ixon|iexten)$' | sort; }
+
+          echo "--- smoke: the app starts, runs its command and stops"
+          $DEMO --smoke
+
+          echo "--- terminal settings before the probe"
+          ( sleep 1 ) | run_in_pty stty -a > "$RUNNER_TEMP/settings-before.txt" 2>&1 || true
+          settings < "$RUNNER_TEMP/settings-before.txt" > "$RUNNER_TEMP/settings-before.set"
+          cat "$RUNNER_TEMP/settings-before.set"
+
+          echo "--- bracketed paste, typed keys, an arrow and Ctrl+C on a pseudo-terminal"
+          LOG="$RUNNER_TEMP/paste-probe.log"
+          rm -f "$LOG"
+          ( sleep 8; printf '\033[200~hello world\033[201~'; sleep 1; printf 'ab\r'; sleep 1; printf '\033[A'; sleep 1; printf '\003'; sleep 4 ) \
+            | run_in_pty $DEMO --paste-probe "$LOG" > "$RUNNER_TEMP/probe-screen.txt" 2>&1 || true
+          cat "$LOG"
+          grep -qx 'PASTE len=11 text=hello world' "$LOG"
+          grep -q 'KEY key=UpArrow' "$LOG"
+          grep -q 'control=True' "$LOG"
+
+          echo "--- terminal settings after the probe (run inside the pseudo-terminal)"
+          ( sleep 8; printf '\003'; sleep 4 ) \
+            | run_in_pty sh -c "$DEMO --paste-probe $RUNNER_TEMP/after-log.txt; stty -a" > "$RUNNER_TEMP/settings-after.txt" 2>&1 || true
+          settings < "$RUNNER_TEMP/settings-after.txt" > "$RUNNER_TEMP/settings-after.set"
+          cat "$RUNNER_TEMP/settings-after.set"
+          diff "$RUNNER_TEMP/settings-before.set" "$RUNNER_TEMP/settings-after.set"
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
