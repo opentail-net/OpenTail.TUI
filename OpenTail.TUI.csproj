@@ -9,9 +9,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
-  <!-- Package metadata is set directly here (rather than relying on the monorepo's shared
-       Directory.Build.props) so this project packs and versions correctly on its own once it's
-       extracted into its own repository. -->
+  <!-- Package metadata is set here, so this project packs and versions correctly on its own. -->
   <PropertyGroup>
     <PackageId>OpenTail.TUI</PackageId>
     <Authors>OpenTail</Authors>

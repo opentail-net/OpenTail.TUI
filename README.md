@@ -2,7 +2,7 @@
 
 [![NuGet](https://img.shields.io/nuget/v/OpenTail.TUI.svg)](https://www.nuget.org/packages/OpenTail.TUI)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-![.NET 10](https://img.shields.io/badge/.NET-10-512BD4.svg)
+![.NET 10 and 11](https://img.shields.io/badge/.NET-10%20%7C%2011-512BD4.svg)
 
 **A modern, reactive, Elm-architecture terminal UI framework for .NET.**
 
@@ -16,26 +16,27 @@ Building Terminal User Interfaces (TUIs) in C# has historically involved fightin
 dotnet add package OpenTail.TUI
 ```
 
-Targets **.NET 10** and is AOT-compatible.
+Targets **.NET 10 and .NET 11** (`net10.0;net11.0`) and is AOT-compatible. CI builds and tests on Linux, Windows and macOS, and publishes NativeAOT builds for Linux and Windows.
 
 ## Features
 
 - ♻️ **Elm Architecture**: Strict unidirectional flow. You define your `Init`, your `Update` (which handles messages and returns a new state), and your `View` (which renders the state).
 - 🎞️ **Zero-Flicker Animations**: A highly optimized `CellBuffer` diffs your UI against the terminal's current state and only writes the changes. It supports smooth 30fps periodic rendering so you can easily implement live timers, spinners, and glowing text.
-- 📦 **Component-Driven Widgets**: Includes a suite of 60+ layout tools, state helpers, and widgets out of the box:
-  - **Layout & Structure**: `Box`, `Panel`, `Tabs`, `ModalHelper`, `Layout`/`Constraint`, `SplitPane`, `Placeholder`
+- 📦 **Component-Driven Widgets**: Includes a broad set of layout tools, state helpers, and widgets out of the box:
+  - **Layout & Structure**: `Box`, `Panel`, `Tabs`, `Collapsible`, `ModalHelper`, `Layout`/`Constraint`, `SplitPane`, `Placeholder`
   - **Data Visualization**: `Table` (with virtualized scrolling & dynamic borders), `Tree`, `Sparkline`, `BarChart`, `Calendar`, `MetricGrid`
-  - **Formatting & Text**: `Paragraph` (word-wrapping & truncation), `MarkdownBlock`, `CodeBlock`, `DiffBlock`, `ExceptionView`, `Rule`
+  - **Formatting & Text**: `Paragraph` (word-wrapping & truncation), `MarkdownBlock`, `CodeBlock`, `DiffBlock` (row tints, folding of unchanged lines, a height cap), `ExceptionView`, `Rule`
   - **Inputs & Navigation**: `TextInput`, `PasswordInput`, `NumberInput`, `TextArea`, `FormLayout`, `CheckboxList`, `DropdownButton`/`DropdownOverlay`, `ToggleSwitch`, `Slider`, `Scrollbar`, `Breadcrumbs`, `FilePicker`, `CommandMenu`, `CommandRegistry`, `KeyMap`, `FilterList`
   - **Feedback & Overlays**: `ToastOverlay` (Z-ordered notifications), `Skeleton` (animated loading placeholders), `ProgressBar`, `Gauge`, `ActionRequiredPanel`
-  - **Live/Scrolling Content**: `Viewport`, `LogViewport`, `LiveLog` (auto-following, bottom-anchored scrollback for streaming output), `TranscriptView`, `FindingList`, `PastePreview`
+  - **Live/Scrolling Content**: `Viewport`, `LogViewport`, `LiveLog` (auto-following, bottom-anchored scrollback for streaming output), `TranscriptView`, `FindingList`, `PastePreview`, `FoldedText` (text with an expandable "… +N lines" footer)
   - **Animations & Effects**: `Marquee`, `RainbowText`, `GlowText`, `PulseRevealText`, `Spinner`, `CountdownLine`
+  - **Time & Paging**: `PaginatorState` / `PaginatorView`, `StopwatchState` / `StopwatchView`, `TimerState` / `TimerView` (the model owns each state; the view draws it)
   - **Terminal Graphics**: `CanvasWidget` (Braille rendering), `ImageWidget` (TrueColor half-block rendering)
 
   See **[WIDGETS.md](WIDGETS.md)** for the full catalog, organized by the problem each widget solves rather than alphabetically.
 - 🎨 **Rich Styling**: First-class support for `Color` structures and `Style` components, gracefully degrading to standard console colors if modern virtual terminal sequences are unsupported.
 - 🧵 **Thread Safe**: `Published<T>` gives a background task a lock-free way to hand live progress to the render loop, so a long-running operation never needs a hand-rolled lock around state the view also reads.
-- ⌨️ **Terminal Input & Output**: On Linux and macOS, keys are read as bytes, so a paste arrives as one `PasteMsg` and Alt+letter keeps its modifier (Windows still delivers paste as keys). `TuiMode.Inline` draws in a block below the cursor, `SuspendAsync` hands the terminal to an editor and takes it back, `FocusRing` and `FormInputs` handle focus and text fields, and `TuiTestHost` tests a whole screen without a terminal.
+- ⌨️ **Terminal Input & Output**: On Linux and macOS, keys are read as bytes, so a paste arrives as one `PasteMsg` and Alt+letter keeps its modifier. Windows delivers a paste as key messages (see [Platform notes](#platform-notes-and-known-limits)). `TuiMode.Inline` draws in a block below the cursor, `SuspendAsync` hands the terminal to an editor and takes it back, `FocusRing` and `FormInputs` handle focus and text fields (with optional copy-on-select), and `TuiTestHost` tests a whole screen without a terminal.
 - 🧭 **CLI App Primitives**: Higher-level helpers cover command palettes, keyboard routing, filtered lists, approval prompts, transcript panes, diagnostic findings, diff blocks, form rows, and terminal capability fallbacks, so screens can share the boring-but-error-prone layout and state math.
 
 ## Quick Start
@@ -44,8 +45,6 @@ Targets **.NET 10** and is AOT-compatible.
 using OpenTail.TUI.Runtime;
 using OpenTail.TUI.Core;
 using OpenTail.TUI.Widgets;
-
-public sealed record TickMsg(DateTime Time) : IMsg;
 
 public sealed class MyCounterApp : IModel
 {
@@ -96,6 +95,8 @@ public sealed class MyCounterApp : IModel
 }
 ```
 
+`Cmds.Tick` delivers the library's `TickMsg`, so the app does not declare one.
+
 Run it with `TuiApp`, which owns the terminal, the render loop, and input handling:
 
 ```csharp
@@ -137,8 +138,20 @@ new TranscriptView(messages, transcriptScroll, Theme.Dark).Render(split.Second, 
 
 These helpers do not own your application policy. They centralize the terminal-specific bookkeeping: selection clamping, hit-testing, display-width truncation, pane geometry, command lookup, paste previewing, and safe fallback behavior.
 
-## License
+## Platform notes and known limits
 
+Each item says how it was checked.
+
+- **Windows paste** arrives as key messages, one per character. This is the current design. Virtual-terminal input would deliver a paste as one message (the paste markers were measured in Windows Terminal), but switching would also change how keys and the mouse are read. It has not been switched.
+- **Linux and macOS paste** arrives as one `PasteMsg`. Checked in a Linux pseudo-terminal, in Windows Terminal running WSL, and in a macOS pseudo-terminal in CI.
+- **Mouse** is read in full-screen mode on Windows only. Linux and macOS do not read it yet, and inline mode turns it off, because a mouse position is a screen position the inline block cannot map.
+- **Clipboard.** On Windows, `TerminalClipboard` reads and writes the system clipboard. Elsewhere it writes with OSC 52, which the terminal must allow, and it is off over SSH unless enabled with `new ClipboardPolicy(Osc52Mode.Enabled)`. Reading works on Windows only, so `Cmds.ReadClipboardAsPaste` produces no paste on Linux and macOS. OSC 52 has not been checked in a real terminal emulator yet.
+- **Ctrl+C** arrives as a key message on Windows, Linux and macOS. The library never quits by itself, so the app decides, for example copying when text is selected and quitting otherwise.
+- **Inline mode** draws its block below the cursor and keeps earlier output above it. Checked in Windows Terminal and in WSL. Redraw on resize and the cursor position after exit are not checked yet.
+- **Text areas** have no selection yet, so copy-on-select does not apply to `TextArea`.
+- **Known issue:** on Windows, some box-drawing and symbol characters can show as `?` in the console output. The cause is known and the fix is pending; see [CHANGELOG.md](CHANGELOG.md).
+
+## License
 [Apache 2.0](LICENSE) — see the LICENSE file for details.
 
 ## Inspiration

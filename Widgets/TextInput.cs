@@ -1,8 +1,6 @@
 namespace OpenTail.TUI.Widgets;
 
-/// <summary>Pure editing-state transitions for a single-line text field — the same key-handling
-/// logic FlightDeck's <c>FlightDeckInput.ReadTextOrBack</c> hand-rolls today, extracted so it's
-/// reusable and unit-testable on its own. The state can hold a selection: Shift with a movement key extends it, Ctrl+A
+/// <summary>Pure editing-state transitions for a single-line text field: the key handling, kept as plain values so a model can hold and test them. The state can hold a selection: Shift with a movement key extends it, Ctrl+A
 /// selects everything, and typed or pasted text replaces it.</summary>
 public record struct TextInputState
 {

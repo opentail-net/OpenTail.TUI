@@ -1,9 +1,6 @@
 <Project>
-  <!-- Stops MSBuild's upward search here instead of continuing into the monorepo's shared
-       Directory.Build.props (which injects its own versionless MinVer reference and default
-       package metadata) — this extension is prepped to live in its own repository, so it owns
-       its build/package settings directly in OpenTail.TUI.csproj. Same technique
-       extensions/opentail-mcp already uses for the same reason. -->
+  <!-- Stops MSBuild's upward search here, so this project owns its build and package settings
+       directly in OpenTail.TUI.csproj. -->
   <PropertyGroup>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

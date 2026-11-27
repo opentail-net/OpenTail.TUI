@@ -1,8 +1,7 @@
 name: CI
 
-# Path filters assume this workflow lives at the root of its own repository (as it will once
-# OpenTail.TUI is extracted from the OpenTail monorepo). Drop the `paths:` filters if this ever
-# needs to run from a subfolder of a larger repo again.
+# Path filters assume this workflow lives at the root of its own repository. Drop the `paths:` filters
+# if this ever needs to run from a subfolder of a larger repo again.
 on:
   push:
     branches: [main]

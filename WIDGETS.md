@@ -29,7 +29,7 @@ without a real terminal.
 | Text scrolling horizontally (marquee/ticker) | `Marquee(text, phase, style)` |
 | Markdown with headers/bold/lists/links | `MarkdownBlock(markdownText, ...)` — `[text](url)` renders as a `Link` (label only, underlined); hit-test a click with `MarkdownBlock.HitTest(area, clickX, clickY)` (or `.FindLinks(area)` for the full list) |
 | Syntax-highlighted code (strings/numbers/keywords) | `CodeBlock(code, ...)` |
-| Unified diff / patch display with added/removed/context/header styling, optional old/new line numbers, summary counts, and row hit-testing | `DiffBlock(DiffBlock.ParseUnified(diff), theme)` + `DiffBlock.Summarize(lines)` + `DiffBlock.HitTest(...)` |
+| Unified diff / patch display: added, removed, context and header styling, line numbers, and row hit-testing. `DiffOptions` adds a tinted row for each added and removed line (`RowBackground`, derived from the theme's success and error colors; `AddedBackground` and `RemovedBackground` override them), folding of unchanged context around each change (`ContextLines`), and a height cap with a "… N more rows" footer (`MaxRows`). The caller owns `ExpandedFolds` and `ShowAllRows`, and flips them on `FoldAt(area, x, y)` and `IsMoreAt(area, y)` clicks | `DiffBlock(DiffBlock.ParseUnified(diff), theme, new DiffOptions(...))`; the older `(lines, theme, showLineNumbers)` form still works. `DiffBlock.Summarize(lines)` gives counts, `DiffBlock.Describe(summary)` a header such as "Added 9 lines, removed 2 lines", `DiffBlock.HitTest(...)` hit-tests plain rows, `DiffBlock.TintOf(color)` derives a tint from any color, and `RowCount` is the number of rows drawn at the current options |
 | A one-shot color flash on an event (e.g. "just passed") | `VisualEffects.Flash(baseStyle, flashBg, flashFg, opacity)` — decays to `baseStyle` as the caller drives `opacity` toward 0 |
 | A continuous glow style without a whole widget | `VisualEffects.Glow(low, high, phase, speed)` |
 
@@ -45,7 +45,6 @@ without a real terminal.
 | A breadcrumb trail (`Home > Settings > Profile`) | `Breadcrumbs(path, ...)`; hit-test a click with `Breadcrumbs.HitTest(area, path, separator, clickX)` — clicking segment `i` means "go up to this level," i.e. the caller truncates its own path/state to `i + 1` entries, same as a native breadcrumb; the widget only reports which segment was clicked |
 | Tab headers with an active tab | `Tabs(titles, activeIndex, ...)` |
 | An expand/collapse section with nested content | `Collapsible(title, expanded, content, ...)` — content is any `IWidget` |
-| A diff with a tinted row for each added and removed line, line numbers, folded unchanged context, and a height cap | `DiffBlock(lines, theme, DiffOptions)` — `RowBackground` tints added and removed rows (derived from the theme's success and error colours; override with `AddedBackground` / `RemovedBackground`); `ContextLines` folds unchanged runs and keeps N lines beside each change; `MaxRows` caps the height behind a "… N more rows" footer. The caller owns `ExpandedFolds` and `ShowAllRows` and flips them on `FoldAt(...)` / `IsMoreAt(...)` clicks. A one-line header summary: `DiffBlock.Describe(summary)`, e.g. "Added 9 lines, removed 2 lines" |
 | Long text that shows its first lines and an expandable "… +N lines" footer | `FoldedText(lines, maxLines, expanded, ...)` — the caller flips `expanded` when `IsFooterAt(area, y)` reports a click |
 | Copy a selection to the clipboard as it is made (an option, off by default) | `TextInputState.CopyOnSelect(enabled, before, after, clipboard)` for a text field, or `FormInputs.CopyOnSelect(enabled, before, after, clipboard)` for a form's focused field. Pass the state before and after the key; each returns a `Cmd` for the model to return, or null. Only keyboard selection counts (Shift with a movement key, Ctrl+A). Typing, collapsing a selection, or moving focus copies nothing. `TextArea` has no selection yet, so it has no copy-on-select |
 | A centered empty/loading/error state with optional message and action hint | `Placeholder(title, message, theme, kind, actionHint)` — keeps empty panels and transient states visually consistent without hand-centering strings |
@@ -79,7 +78,7 @@ without a real terminal.
 
 | Need | Use |
 |---|---|
-| A single-line text field (cursor, selection, paste) | `TextInputState` (pure key-handling: arrows, Shift+arrows and Ctrl+A to select, Home/End, Backspace/Delete, Unicode grapheme-aware; `Insert(text)` for pasted text; `SelectedText`) + `TextInput(state, style, cursorStyle)`; hit-test clicks with `TextInput.HitTest(area, state, clickX)`. Copy, cut and paste: model commands `Cmds.SetClipboard(clipboard, text)` and `Cmds.ReadClipboardAsPaste(clipboard)` (see "Reaching outside the terminal") |
+| A single-line text field (cursor, selection, paste) | `TextInputState` (pure key-handling: arrows, Shift+arrows and Ctrl+A to select, Home/End, Backspace/Delete, Unicode grapheme-aware; `Insert(text)` for pasted text; `SelectedText`) + `TextInput(state, style, cursorStyle)`; hit-test clicks with `TextInput.HitTest(area, state, clickX)`. Copy, cut and paste: model commands `Cmds.SetClipboard(clipboard, text)` and `Cmds.ReadClipboardAsPaste(clipboard)` (see "Reaching outside the terminal"). Alt with a letter is a shortcut and is not inserted; a character typed with Control and Alt (AltGr on Windows) is inserted |
 | A multi-line text field | `TextAreaState` (adds Up/Down/Enter to `TextInputState`'s key handling, lines delimited by `'\n'`) + `TextArea(state, style, cursorStyle)` |
 | A labeled settings/form panel composed from existing input widgets, with focus marker, help text, validation errors, disabled labels, and field hit-testing | `FormLayout(fields, focus, theme)` — each `FormField(label, editor, help?, error?, disabled?, id?)` accepts any `IWidget`. The focus is a `FocusRing` the model owns: `FormLayout.CreateFocus(fields)`, `FormLayout.MoveFocus(ring, key)` for Tab and Shift+Tab, `FormLayout.Click(ring, fields, area, rowGap, x, y)`. The older `FormLayout(fields, FormState, theme)` still works |
 | A form of single-line text fields the model keeps as one value: focus, typing, paste, selection, copy and cut | `FormInputs.Create(new[] { new FormInputField(id, label, value) })`; in `Update`, `Inputs = Inputs.Update(msg)` (Tab moves focus, keys and paste go to the focused field); in `View`, `new FormLayout(Inputs.Fields(theme), Inputs.Focus, theme).Render(area, buffer)`; `Inputs.ValueOf(id)`, `Inputs.SelectedText`, `Inputs.Cut()` |
@@ -131,7 +130,7 @@ without a real terminal.
 
 | Need | Use |
 |---|---|
-| **A clickable `[Key] Action` shortcut bar** (bottom of screen) | `ClickableShortcutBar(theme, BarPlacement?)` — `.Render(buffer, shortcuts)` in `View`, `.OnMouse(mouse)` in `Update` returns a synthesized `KeyMsg?` to dispatch. Handles rect placement, hit-testing, and the `ConsoleKey → char` remap in one place; don't reconstruct any piece of this by hand |
+| **A clickable `[Key] Action` shortcut bar** (bottom of screen) | `ClickableShortcutBar(theme, placement = default)`, where `BarPlacement(leftInset, rightInset, bottomOffset)` moves the bar — `.Render(buffer, shortcuts)` in `View`, `.OnMouse(mouse)` in `Update` returns a synthesized `KeyMsg?` to dispatch. Handles rect placement, hit-testing, and the `ConsoleKey → char` remap in one place; don't reconstruct any piece of this by hand |
 | Just the bar's rendering/hit-test primitives (no click-to-KeyMsg wiring) | `ShortcutBar(shortcuts, theme)` + static `ShortcutBar.HitTest(area, shortcuts, x, y)` |
 | Map keyboard input to stable command ids and derive shortcut-bar / command-palette items from the same source | `KeyMap(bindings).Match(key)` with `KeyBinding(commandId, key, label, action, char?, modifiers...)`; use `.ToShortcuts()` for `ShortcutBar` and `.ToCommands()` for `CommandRegistry` |
 | The shortcut data type | `Shortcut(key, label, action, char?)` |
@@ -172,8 +171,8 @@ without a real terminal.
 | Fire a message after a delay, or repeatedly | `Cmds.Tick(delay, t => msg)` |
 | Quit the app | `Cmds.Quit()` |
 | Copy text to the clipboard, or read the clipboard into a paste, from a model's `Update` | `Cmds.SetClipboard(clipboard, text)` produces no message; `Cmds.ReadClipboardAsPaste(clipboard)` produces a `PasteMsg`. A failure reaches the model as `CommandFailedMsg` |
-| Pasted text as one message, not one key per character | `PasteMsg(Text)`. Linux and macOS read bracketed paste from the raw keyboard. Windows still delivers a paste as key messages, which is a stated limit |
-| Draw in a block below the cursor, keeping the shell's output above it | `new TuiApp(model, TuiMode.Inline, inlineHeight: 10)`. Keys work; the mouse does not, because the block's place on screen is not tracked. `TuiMode.FullScreen` is the default |
+| Pasted text as one message, not one key per character | `PasteMsg(Text)`. Linux and macOS read bracketed paste from the raw keyboard. Windows still delivers a paste as key messages; see the README's "Platform notes and known limits" |
+| Draw in a block below the cursor, keeping the shell's output above it | `new TuiApp(model, TuiMode.Inline, inlineHeight: 10)`. Keys work. The mouse is off in inline mode, because a mouse position is a screen position the block cannot map. `TuiMode.FullScreen` is the default |
 | Give the terminal to another program (an editor, a shell), then take it back | `await app.SuspendAsync(async ct => ...)`. Nothing is drawn while it runs, and the screen is repainted afterwards |
 | Test a whole screen without a terminal | `TuiTestHost(model, width, height)` with `Send`, `Resize`, `Render()`, `Frame` (the cells), `LastOutput` (the bytes a terminal would receive) and `DrainPending()` |
 | Focus as model state: tab order, disabled controls, a modal trap | `FocusRing.Create(ids)` with `Next`, `Previous`, `Focus(id)`, `SetEnabled(id, enabled)` and `Restrict(ids)`. An immutable value the model stores |
@@ -204,10 +203,10 @@ change to any of them as a breaking change, not a tweak:
   e.g. the raw `buffer[x, y]` indexer used to preserve style under a rendered cursor, the
   bounds check has to be written by hand — `SetCell`'s safety doesn't cover it. (`PasswordInput`
   shipped a negative-Y crash here once already; don't reintroduce the pattern.)
+- **Time, paging and copy-on-select keep the clock and the selection out of the view.** `StopwatchState` and `TimerState` never read the system clock: the model passes the time of each `TickMsg` into `Start`, `Stop` and `Tick`, so tests use fixed times. `PaginatorState` is a page number and a count, both clamped. `TextInputState.CopyOnSelect` and `FormInputs.CopyOnSelect` return a command for the model to return; they never write the clipboard themselves.
 - **Public widget constructor parameter names are load-bearing** — call sites bind to them with
   named arguments (`bordered:`, `selectedIndex:`, ...). A rename is a breaking change across
-  every caller, not a cosmetic edit; grep for `ParamName:` repo-wide (including
-  `extensions/opentail-flightdeck/`, which root `.gitignore` hides from tools that respect it)
+  every caller, not a cosmetic edit; grep for `ParamName:` across the whole repository
   before renaming one.
 
 ### When you still don't find it here

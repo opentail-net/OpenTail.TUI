@@ -1,8 +1,6 @@
 <Project>
-  <!-- This extension is prepped to live in its own repository (see WIDGETS.md/README.md), so
-       it manages its own package versions instead of inheriting the monorepo's central
-       Directory.Packages.props — mirroring the same opt-out extensions/opentail-mcp already
-       uses for the same reason. -->
+  <!-- This project manages its own package versions, instead of inheriting a parent
+       directory's central Directory.Packages.props. -->
   <PropertyGroup>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
   </PropertyGroup>

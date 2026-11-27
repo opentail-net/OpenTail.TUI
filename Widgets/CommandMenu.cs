@@ -146,7 +146,7 @@ public sealed class CommandMenu(
 /// row" from "inside the menu panel but not on a row" (e.g. empty space below the last item) from
 /// "outside the panel entirely" — a screen only needs the first case if it wants item selection,
 /// but should treat the second the same as pressing Tab to focus the menu, not silently ignore it.
-/// That distinction was hand-coded once (FlightDeck's home screen) and quietly missing everywhere
+/// That distinction was hand-coded once (one app's home screen) and quietly missing everywhere
 /// else with a similar menu/panel; centralising it here means new screens get it by construction.</summary>
 public readonly record struct MenuClickResult(int? ItemIndex, bool InsideArea);
 

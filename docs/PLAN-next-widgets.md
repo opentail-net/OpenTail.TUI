@@ -38,7 +38,7 @@ Scope to decide with you:
 - [x] Output: a Cmd (Cmds.SetClipboard) that the model returns, so the copy stays a command and is testable. Off unless the enabled flag is set. Tests: CopyOnSelectTests.
 Not the same as word-level highlighting in diffs (still a separate item; needs a decision on word boundaries first).
 
-## 5. Widget catalogue in the demo (not started)
+## 5. Widget catalogue in the demo (deferred, 27 Nov)
 - [ ] A "catalogue" mode in the demo: one page per widget, using PaginatorView + PaginatorState for navigation.
 - [ ] Each page shows the widget with live sample data (the timer and stopwatch tick; the diff uses the DiffBlock options).
 - [ ] Keep it in the Demo project only; no library change.
