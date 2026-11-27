@@ -22,3 +22,6 @@ TestResults/
 *.nupkg
 *.snupkg
 .nuget/
+
+# Strong-name signing key: never commit it
+*.snk
