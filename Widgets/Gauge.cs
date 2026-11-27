@@ -29,9 +29,11 @@ public sealed class Gauge(double fraction, Style filledStyle, Style emptyStyle, 
 
             if (textStart >= 0 && x >= textStart && x < textStart + textWidth)
             {
-                // Index by display column, not by string index: a double-width character takes two
-                // columns but one char, so string indexing ran past the end of the label.
-                buffer.SetCell(x, area.Y, columns[x - textStart], style.WithReverse());
+                // Indexed by display column. The second column of a two-column cluster is empty, because SetCluster drew
+                // the cluster over it already.
+                var column = columns[x - textStart];
+                if (column.Length > 0)
+                    buffer.SetCluster(x, area.Y, column, style.WithReverse());
             }
             else
             {
@@ -40,20 +42,20 @@ public sealed class Gauge(double fraction, Style filledStyle, Style emptyStyle, 
         }
     }
 
-    /// <summary>One entry per display column of <paramref name="text"/>. A wide rune takes its
-    /// rune followed by a continuation marker; zero-width runes take no column.</summary>
-    private static List<Rune> ColumnsOf(string text)
+    /// <summary>One entry per display column of <paramref name="text"/>, counted by grapheme cluster. A cluster that takes
+    /// two columns is followed by an empty entry for its second column. A cluster with no width takes no column.</summary>
+    private static List<string> ColumnsOf(string text)
     {
-        var columns = new List<Rune>(text.Length);
-        foreach (var rune in text.EnumerateRunes())
+        var columns = new List<string>();
+        foreach (var cluster in TextWidth.Clusters(text))
         {
-            var width = TextWidth.RuneWidth(rune);
+            var width = TextWidth.ClusterWidth(cluster);
             if (width == 0)
                 continue;
 
-            columns.Add(rune);
+            columns.Add(cluster);
             if (width == 2)
-                columns.Add(TextWidth.WideContinuation);
+                columns.Add(string.Empty);
         }
 
         return columns;

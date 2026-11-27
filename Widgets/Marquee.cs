@@ -29,11 +29,12 @@ public sealed class Marquee(
         int currentX = area.X;
         int currentOffset = 0;
         
-        foreach (var rune in scrolledText.EnumerateRunes())
+        // Walked by grapheme cluster, so a joined emoji scrolls as one glyph and is never cut between its parts.
+        foreach (var cluster in TextWidth.Clusters(scrolledText))
         {
             if (currentX >= area.Right) break;
-            
-            var width = TextWidth.RuneWidth(rune);
+
+            var width = TextWidth.ClusterWidth(cluster);
             if (width == 0) continue;
 
             if (currentOffset >= offset)
@@ -41,11 +42,7 @@ public sealed class Marquee(
                 // A wide glyph with only one column left would be drawn across the area's edge.
                 if (width == 2 && currentX + 1 >= area.Right) break;
 
-                buffer.SetCell(currentX, area.Y, rune, style);
-                if (width == 2 && currentX + 1 < area.Right)
-                {
-                    buffer.SetCell(currentX + 1, area.Y, TextWidth.WideContinuation, style);
-                }
+                buffer.SetCluster(currentX, area.Y, cluster, style);
                 currentX += width;
             }
             

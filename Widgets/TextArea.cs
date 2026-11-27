@@ -100,7 +100,10 @@ public record struct TextAreaState
         }
     }
 
-    public TextAreaState MoveCursorTo(int index) => this with { Cursor = TextInputState.ClampToTextElementBoundary(Value, index) };
+    /// <summary>Puts the cursor at <paramref name="index"/>, as a mouse click does. The remembered column is dropped too:
+    /// it belongs to the position the cursor had before, so the next Up or Down starts from the new one.</summary>
+    public TextAreaState MoveCursorTo(int index) =>
+        this with { Cursor = TextInputState.ClampToTextElementBoundary(Value, index), PreferredColumn = null };
 
     /// <summary>Start index of the line containing <paramref name="cursor"/> — the position right
     /// after the preceding <c>'\n'</c>, or 0 for the first line.</summary>
@@ -215,15 +218,14 @@ public sealed class TextArea(TextAreaState state, Style style, Style cursorStyle
         if (columns <= 0)
             return line;
 
+        // Cut between grapheme clusters, so the visible text never starts in the middle of a joined emoji.
         var consumed = 0;
         var index = 0;
-        foreach (var rune in line.EnumerateRunes())
+        while (index < line.Length && consumed < columns)
         {
-            if (consumed >= columns)
-                break;
-
-            consumed += TextWidth.RuneWidth(rune);
-            index += rune.Utf16SequenceLength;
+            var length = TextWidth.NextClusterLength(line, index);
+            consumed += TextWidth.ClusterWidth(line.AsSpan(index, length));
+            index += length;
         }
 
         return index < line.Length ? line[index..] : string.Empty;

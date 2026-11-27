@@ -17,11 +17,12 @@ public sealed class RainbowText(
 
         int currentX = area.X;
         int i = 0;
-        foreach (var rune in text.EnumerateRunes())
+        // One colour per grapheme cluster, so a joined emoji is one coloured glyph.
+        foreach (var cluster in TextWidth.Clusters(text))
         {
             if (currentX >= area.Right) break;
-            
-            var width = TextWidth.RuneWidth(rune);
+
+            var width = TextWidth.ClusterWidth(cluster);
             if (width == 0) continue;
 
             // A wide glyph needs two columns. With only one left it would be drawn across the area's edge.
@@ -31,11 +32,7 @@ public sealed class RainbowText(
             var color = VisualEffects.HsvToRgb(h, 1.0, 1.0);
             var cellStyle = style.WithForeground(color);
 
-            buffer.SetCell(currentX, area.Y, rune, cellStyle);
-            if (width == 2 && currentX + 1 < area.Right)
-            {
-                buffer.SetCell(currentX + 1, area.Y, TextWidth.WideContinuation, cellStyle);
-            }
+            buffer.SetCluster(currentX, area.Y, cluster, cellStyle);
 
             currentX += width;
             i++;

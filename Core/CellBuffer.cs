@@ -89,6 +89,26 @@ public sealed class CellBuffer
         this[x, y] = new Cell(rune, style);
     }
 
+    /// <summary>Writes one grapheme cluster at (<paramref name="x"/>, <paramref name="y"/>) as one glyph: its base character
+    /// in the cell, the rest of the cluster as marks, and a continuation cell after a two-column glyph. The caller keeps
+    /// the glyph inside its own area. Returns the columns the cluster takes, which is 0 for a cluster with no width.</summary>
+    public int SetCluster(int x, int y, string cluster, Style style)
+    {
+        var width = TextWidth.ClusterWidth(cluster);
+        if (width == 0)
+            return 0;
+
+        var (baseRune, marks) = TextWidth.SplitCluster(cluster);
+        SetCell(x, y, baseRune, style);
+        if (marks.Length > 0 && InBounds(x, y))
+            this[x, y] = this[x, y] with { Marks = marks };
+
+        if (width == 2)
+            SetCell(x + 1, y, TextWidth.WideContinuation, style);
+
+        return width;
+    }
+
     public void SetText(int x, int y, string text, Style style, int maxWidth, TextOverflow overflow = TextOverflow.Clip)
     {
         if (y < 0 || y >= Height || maxWidth <= 0 || string.IsNullOrEmpty(text))
