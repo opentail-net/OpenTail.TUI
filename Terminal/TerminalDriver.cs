@@ -8,6 +8,12 @@ internal sealed class TerminalDriver
 {
     private const string Esc = "\u001b";
 
+    // Unix raw input: the poll step bounds how long a stop takes to be seen, and the quiet steps (about 75 ms) bound
+    // how long a lone Escape key waits before it is taken as the Escape key.
+    private const int ReadChunkSize = 1024;
+    private const int PollStepMilliseconds = 15;
+    private const int QuietStepsBeforeFlush = 5;
+
     private readonly ChannelWriter<IMsg> _writer;
     private readonly TextWriter _output;
     private readonly bool _interactive;
@@ -423,10 +429,69 @@ internal sealed class TerminalDriver
         // don't work (non-Windows, non-console stdin, sandboxed environments, etc.).
         // Inline mode uses the fallback: its mouse positions would be screen positions that the block cannot map, and the
         // native reader would turn off QuickEdit, so the user could not select text from the scrollback.
-        if (_mode == TuiMode.FullScreen && NativeConsole.TryEnableMouseInput())
-            await RunNativeInputLoopAsync(cancellationToken).ConfigureAwait(false);
-        else
+        if (OperatingSystem.IsWindows())
+        {
+            if (_mode == TuiMode.FullScreen && NativeConsole.TryEnableMouseInput())
+                await RunNativeInputLoopAsync(cancellationToken).ConfigureAwait(false);
+            else
+                await RunFallbackKeyInputLoopAsync(cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        // Unix: raw mode delivers the bytes the terminal sent, so bracketed paste and the escape sequences of the keys arrive
+        // intact. The terminal's settings are restored when this reader ends. If they cannot be changed, the managed reader
+        // still delivers the keys.
+        var session = UnixTerminal.EnterRawMode();
+        if (session is null)
+        {
             await RunFallbackKeyInputLoopAsync(cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        try
+        {
+            await RunRawInputLoopAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            session.Restore();
+        }
+    }
+
+    /// <summary>Reads the terminal's bytes and sends on the messages they decode to. Input is polled in short steps, so a stop
+    /// is seen within a few milliseconds and no read is left waiting on the terminal once the app has let go of it.</summary>
+    private async Task RunRawInputLoopAsync(CancellationToken cancellationToken)
+    {
+        var buffer = new TerminalInputBuffer();
+        var bytes = new byte[ReadChunkSize];
+        var quietSteps = 0;
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            if (UnixTerminal.WaitForInput(PollStepMilliseconds))
+            {
+                quietSteps = 0;
+                var count = UnixTerminal.Read(bytes);
+                if (count == 0)
+                    return; // the terminal has closed
+
+                if (count < 0)
+                    continue; // a signal interrupted the read, and there is nothing to take
+
+                foreach (var message in buffer.Feed(bytes, count))
+                    await _writer.WriteAsync(message, cancellationToken).ConfigureAwait(false);
+
+                continue;
+            }
+
+            // Quiet for a while: an escape sequence that will not finish is the Escape key. The wait is long enough that a
+            // sequence split across packets (over SSH, say) is not cut in two.
+            if (buffer.HasPending && ++quietSteps >= QuietStepsBeforeFlush)
+            {
+                quietSteps = 0;
+                foreach (var message in buffer.Flush())
+                    await _writer.WriteAsync(message, cancellationToken).ConfigureAwait(false);
+            }
+        }
     }
 
     private async Task RunNativeInputLoopAsync(CancellationToken cancellationToken)

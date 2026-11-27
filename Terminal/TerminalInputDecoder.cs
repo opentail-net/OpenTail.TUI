@@ -15,8 +15,10 @@ internal static class TerminalInputDecoder
     private const string PasteEnd = "\u001b[201~";
 
     /// <summary>Decodes as much of <paramref name="input"/> as is complete. <paramref name="consumed"/> is how many characters
-    /// were used; the rest must be kept and decoded again once more input arrives.</summary>
-    public static IReadOnlyList<IMsg> Decode(string input, out int consumed)
+    /// were used; the rest must be kept and decoded again once more input arrives. With <paramref name="endOfInput"/> set,
+    /// nothing more is expected, so an escape sequence that never finished is read as the Escape key followed by its
+    /// characters. A paste that has no end marker still waits for it.</summary>
+    public static IReadOnlyList<IMsg> Decode(string input, bool endOfInput, out int consumed)
     {
         var messages = new List<IMsg>();
         var index = 0;
@@ -24,7 +26,7 @@ internal static class TerminalInputDecoder
         {
             if (input[index] == '\u001b')
             {
-                var used = DecodeEscape(input, index, messages);
+                var used = DecodeEscape(input, index, endOfInput, messages);
                 if (used == 0)
                     break;
 
@@ -42,7 +44,7 @@ internal static class TerminalInputDecoder
 
     /// <summary>Decodes the escape sequence that starts at <paramref name="index"/>. Returns how many characters it
     /// occupies, or 0 when the sequence is incomplete.</summary>
-    private static int DecodeEscape(string input, int index, List<IMsg> messages)
+    private static int DecodeEscape(string input, int index, bool endOfInput, List<IMsg> messages)
     {
         var rest = input.AsSpan(index);
 
@@ -58,11 +60,8 @@ internal static class TerminalInputDecoder
         }
 
         // What is here could still become the start marker, so wait for the rest of it.
-        if (PasteStart.AsSpan().StartsWith(rest))
-            return 0;
-
-        if (rest.Length < 2)
-            return 0;
+        if (PasteStart.AsSpan().StartsWith(rest) || rest.Length < 2)
+            return Incomplete(endOfInput, messages);
 
         // Control sequence introducer (ESC [): arrows, Home, End and Delete, with optional modifiers. Any other sequence is
         // consumed and produces no message, so its bytes are never typed as text.
@@ -70,7 +69,7 @@ internal static class TerminalInputDecoder
         {
             var final = FindFinal(input, index + 2);
             if (final < 0)
-                return 0;
+                return Incomplete(endOfInput, messages);
 
             var parameters = input[(index + 2)..final];
             if (CsiKey(input[final], parameters) is { } csiKey)
@@ -86,7 +85,7 @@ internal static class TerminalInputDecoder
         if (rest[1] == 'O')
         {
             if (rest.Length < 3)
-                return 0;
+                return Incomplete(endOfInput, messages);
 
             if (Ss3Key(input[index + 2]) is { } ss3Key)
                 messages.Add(new KeyMsg(ss3Key, '\0', false, false, false));
@@ -95,6 +94,17 @@ internal static class TerminalInputDecoder
         }
 
         // Escape followed by another character (Alt with a character, or a plain Escape before text).
+        messages.Add(new KeyMsg(ConsoleKey.Escape, '\u001b', false, false, false));
+        return 1;
+    }
+
+    /// <summary>What an escape sequence that has not finished is worth. While more input may come it waits, which is 0 characters
+    /// used. When no more is coming, its ESC is the Escape key, and the rest is read as it comes.</summary>
+    private static int Incomplete(bool endOfInput, List<IMsg> messages)
+    {
+        if (!endOfInput)
+            return 0;
+
         messages.Add(new KeyMsg(ConsoleKey.Escape, '\u001b', false, false, false));
         return 1;
     }

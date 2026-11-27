@@ -14,9 +14,9 @@ public class PasteAndInputDecodingTests
     {
         var method = Library.GetType("OpenTail.TUI.Terminal.TerminalInputDecoder", throwOnError: true)!
             .GetMethod("Decode", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
-        var args = new object?[] { input, 0 };
+        var args = new object?[] { input, false, 0 };
         var messages = (IEnumerable)method.Invoke(null, args)!;
-        return (messages.Cast<IMsg>().ToList(), (int)args[1]!);
+        return (messages.Cast<IMsg>().ToList(), (int)args[2]!);
     }
 
     [Fact]
