@@ -1,7 +1,8 @@
 namespace OpenTail.TUI.Tests;
 
-// TryOpen isn't covered here: it shells out to the OS (Process.Start), and there's no way to call
-// it from a unit test without either actually launching a browser/process or asserting on
+// TryOpen's launch isn't covered here (refusing non-web links is, in OutputSafetyTests): it shells
+// out to the OS (Process.Start), and there's no way to call it from a unit test without either
+// actually launching a browser/process or asserting on
 // internals that would just re-describe the implementation. Same reasoning that leaves
 // NativeConsole/TerminalDriver's raw OS interop untested — Render and HitTest are the pure,
 // testable surface; TryOpen is a thin, deliberately defensive wrapper around the rest.

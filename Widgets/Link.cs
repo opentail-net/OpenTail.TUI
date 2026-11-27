@@ -37,12 +37,19 @@ public sealed class Link(string text, Style style = default) : IWidget
     {
         try
         {
+            // Web links only. On Windows, shell-executing anything else would run a local program,
+            // a script or a custom protocol handler, so those are refused before a process starts.
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
+                || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+                return false;
+
+            var target = uri.AbsoluteUri;
             if (OperatingSystem.IsWindows())
-                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+                Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
             else if (OperatingSystem.IsMacOS())
-                Process.Start("open", url);
+                Process.Start("open", target);
             else if (OperatingSystem.IsLinux())
-                Process.Start("xdg-open", url);
+                Process.Start("xdg-open", target);
             else
                 return false;
 

@@ -34,7 +34,9 @@ internal static class AnsiWriter
                 lastStyle = patch.Cell.Style;
             }
 
-            sb.Append(patch.Cell.Rune.ToString());
+            // Control characters in text (ESC, BEL, ...) are drawn as blanks: written out as they are,
+            // the terminal would read them as commands (clipboard writes, title changes, links).
+            sb.Append(IsControl(patch.Cell.Rune) ? " " : patch.Cell.Rune.ToString());
 
             lastRow = patch.Y;
             lastCol = patch.X + Math.Max(1, TextWidth.RuneWidth(patch.Cell.Rune));
@@ -43,6 +45,8 @@ internal static class AnsiWriter
         sb.Append(Esc).Append("[0m");
         return sb.ToString();
     }
+
+    private static bool IsControl(Rune rune) => Rune.GetUnicodeCategory(rune) == UnicodeCategory.Control;
 
     private static void AppendStyle(StringBuilder sb, Style style)
     {

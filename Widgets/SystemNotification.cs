@@ -61,12 +61,16 @@ public static class SystemNotification
         "[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime] > $null\n" +
         "$template = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02)\n" +
         "$text = $template.GetElementsByTagName('text')\n" +
-        "$text[0].AppendChild($template.CreateTextNode('" + EscapePowerShellSingleQuoted(title) + "')) > $null\n" +
-        "$text[1].AppendChild($template.CreateTextNode('" + EscapePowerShellSingleQuoted(message) + "')) > $null\n" +
+        "$text[0].AppendChild($template.CreateTextNode(" + PowerShellText(title) + ")) > $null\n" +
+        "$text[1].AppendChild($template.CreateTextNode(" + PowerShellText(message) + ")) > $null\n" +
         "$toast = [Windows.UI.Notifications.ToastNotification]::new($template)\n" +
         "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('Microsoft.Windows.Explorer').Show($toast)\n";
 
-    private static string EscapePowerShellSingleQuoted(string value) => value.Replace("'", "''");
+    // The text goes in as base64, never as script text: base64 has no quote or metacharacter, so
+    // nothing in a title or message can end the PowerShell string early. Escaping ' is not enough:
+    // PowerShell also reads curly quotes such as U+2019 as string delimiters.
+    private static string PowerShellText(string value) =>
+        "[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + Convert.ToBase64String(Encoding.UTF8.GetBytes(value)) + "'))";
 
     private static string AppleScriptQuote(string value) => "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
 }
