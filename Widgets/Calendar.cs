@@ -42,6 +42,10 @@ public sealed class Calendar(
         int currentDay = 1;
         for (int row = 0; row < 6; row++)
         {
+            // A month can need six week rows; rows past the area are not drawn.
+            if (currentY + row >= area.Bottom)
+                break;
+
             for (int col = 0; col < 7; col++)
             {
                 if (row == 0 && col < startDayOfWeek) continue;

@@ -56,26 +56,33 @@ public sealed class PastePreview(
             return;
 
         var lineArea = new Rect(area.X, area.Y + 1, area.Width, area.Height - 1);
-        var previewLineLimit = Math.Min(previewRowLimit, Math.Max(0, lineArea.Height - 1));
-        var lines = paste.TakeRows(previewLineLimit);
-        var y = lineArea.Y;
 
-        foreach (var line in lines)
+        // Rows available to the preview: up to previewRowLimit lines, as MeasureHeight counts them.
+        var lines = paste.TakeRows(Math.Max(0, previewRowLimit));
+        var textRows = Math.Min(lines.Count, lineArea.Height);
+
+        // The "… N more lines" row is drawn only when lines are actually hidden, and it needs a row of its own.
+        // It used to be reserved unconditionally, so a one-line paste in a two-row area showed only the "more" line.
+        var hidden = paste.LineCount - textRows;
+        if (hidden > 0 && textRows == lineArea.Height && textRows > 0)
         {
-            if (y >= lineArea.Bottom)
-                return;
+            textRows--;
+            hidden = paste.LineCount - textRows;
+        }
 
+        var y = lineArea.Y;
+        for (var i = 0; i < textRows; i++)
+        {
             buffer.SetText(lineArea.X, y, "│ ", theme.Muted, Math.Min(2, lineArea.Width));
             if (lineArea.Width > 2)
-                buffer.SetText(lineArea.X + 2, y, line, theme.Text, lineArea.Width - 2, TextOverflow.Ellipsis);
+                buffer.SetText(lineArea.X + 2, y, lines[i], theme.Text, lineArea.Width - 2, TextOverflow.Ellipsis);
 
             y++;
         }
 
-        var remaining = paste.LineCount - lines.Count;
-        if (remaining > 0 && y < lineArea.Bottom)
+        if (hidden > 0 && y < lineArea.Bottom)
         {
-            var suffix = remaining == 1 ? "1 more line" : $"{remaining} more lines";
+            var suffix = hidden == 1 ? "1 more line" : $"{hidden} more lines";
             buffer.SetText(lineArea.X, y, $"… {suffix}", theme.Muted, lineArea.Width, TextOverflow.Ellipsis);
         }
     }

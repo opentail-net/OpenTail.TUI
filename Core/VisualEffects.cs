@@ -38,10 +38,19 @@ public static class VisualEffects
 
     public static Color HsvToRgb(double h, double s, double v)
     {
+        // Callers can pass NaN or infinity (a phase or spread that came from arithmetic). Converting a
+        // non-finite hue to an integer throws, and out-of-range s or v wraps when cast to a byte.
+        // Non-finite values become 0 and s and v are clamped to [0, 1].
+        if (!double.IsFinite(h)) h = 0;
+        if (!double.IsFinite(s)) s = 0;
+        if (!double.IsFinite(v)) v = 0;
+        s = Math.Clamp(s, 0, 1);
+        v = Math.Clamp(v, 0, 1);
+
         h = h % 360;
         if (h < 0) h += 360;
 
-        int hi = Convert.ToInt32(Math.Floor(h / 60)) % 6;
+        int hi = (int)Math.Floor(h / 60) % 6;
         double f = h / 60 - Math.Floor(h / 60);
 
         byte value = (byte)Math.Round(v * 255);

@@ -11,6 +11,7 @@ internal sealed class TerminalDriver
     private readonly ChannelWriter<IMsg> _writer;
     private bool _cursorHidden;
     private bool _altScreenActive;
+    private Encoding? _originalOutputEncoding;
 
     public TerminalDriver(ChannelWriter<IMsg> writer)
     {
@@ -21,6 +22,7 @@ internal sealed class TerminalDriver
     /// (it used to end the task silently, which left the keyboard dead).</summary>
     public void Start(CancellationToken cancellationToken, Action<Exception>? onFault = null)
     {
+        try { _originalOutputEncoding ??= Console.OutputEncoding; } catch (IOException) { }
         Console.OutputEncoding = Encoding.UTF8;
         // Without this, Ctrl+C fires the CLR's default SIGINT-style termination and bypasses
         // Stop() entirely, leaving alt-screen mode and a hidden cursor active after the process
@@ -47,10 +49,23 @@ internal sealed class TerminalDriver
 
     public void Stop()
     {
-        ShowCursor();
-        ExitAltScreen();
-        NativeConsole.RestoreMode();
-        try { Console.TreatControlCAsInput = false; } catch (IOException) { }
+        try
+        {
+            ShowCursor();
+            ExitAltScreen();
+            NativeConsole.RestoreMode();
+        }
+        finally
+        {
+            // Start switches the console to UTF-8. The shell that launched the app keeps that code page, so put back
+            // the original one. The finally also means a failing write cannot skip restoring the input mode.
+            if (_originalOutputEncoding is { } original)
+            {
+                try { Console.OutputEncoding = original; } catch (IOException) { }
+            }
+
+            try { Console.TreatControlCAsInput = false; } catch (IOException) { }
+        }
     }
 
     public (int Width, int Height) CurrentSize()

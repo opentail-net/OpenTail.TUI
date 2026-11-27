@@ -87,8 +87,17 @@ public sealed class ActionRequiredPanel(
         return HitTest(area, actionCount, area.X, clickY);
     }
 
-    public static int? HitTest(Rect area, int actionCount, int clickX, int clickY) =>
-        HitTest(area, actionCount, 0, clickX, clickY);
+    /// <summary>Hit-test without the selection. The visible window depends on the selection, so this answers
+    /// only when every action is shown, and returns null otherwise. Use the overload that takes the selection
+    /// when the actions may not fit: without it a click could run the wrong action.</summary>
+    public static int? HitTest(Rect area, int actionCount, int clickX, int clickY)
+    {
+        if (area.Width < 2 || area.Height < 2 || actionCount <= 0)
+            return null;
+
+        var rows = Math.Min(actionCount, Math.Max(0, Panel.Inner(area).Height - 1));
+        return rows < actionCount ? null : HitTest(area, actionCount, 0, clickX, clickY);
+    }
 
     /// <summary>Which action a click lands on, given the selection the panel was drawn with. When the
     /// actions do not all fit, the rows show a window around the selection, so the selection matters.</summary>

@@ -38,6 +38,9 @@ public sealed class Marquee(
 
             if (currentOffset >= offset)
             {
+                // A wide glyph with only one column left would be drawn across the area's edge.
+                if (width == 2 && currentX + 1 >= area.Right) break;
+
                 buffer.SetCell(currentX, area.Y, rune, style);
                 if (width == 2 && currentX + 1 < area.Right)
                 {

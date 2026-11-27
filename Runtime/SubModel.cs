@@ -92,16 +92,25 @@ public sealed class SubModel<TModel> where TModel : IModel
             TerminalHeight = Math.Max(0, LastArea.Height)
         };
 
-    private Cmd? MapCmd(Cmd? cmd)
+    private Cmd? MapCmd(Cmd? cmd) => cmd is null ? null : Wrap(cmd);
+
+    private Cmd Wrap(Cmd cmd) => async ct =>
     {
-        if (cmd == null) return null;
-        return async ct =>
-        {
-            var result = await cmd(ct).ConfigureAwait(false);
-            if (result == null) return null;
-            return new SubModelMsg(this, result);
-        };
-    }
+        var result = await cmd(ct).ConfigureAwait(false);
+        return MapResult(result);
+    };
+
+    /// <summary>Routes a child's result back to the child. Batch and sequence results are unwrapped by
+    /// MessageLoop, so their commands must be wrapped one by one; wrapping the batch itself handed it to the
+    /// child, which ignored it and lost its commands. Quit is not the child's to route: it goes up to the app.</summary>
+    private IMsg? MapResult(IMsg? result) => result switch
+    {
+        null => null,
+        QuitMsg => result,
+        BatchMsg batch => new BatchMsg(batch.Cmds.Select(Wrap).ToArray()),
+        SequenceMsg sequence => new SequenceMsg(sequence.Cmds.Select(Wrap).ToArray()),
+        _ => new SubModelMsg(this, result),
+    };
     
     private static bool Contains(Rect r, int x, int y) 
         => x >= r.X && x < r.Right && y >= r.Y && y < r.Bottom;

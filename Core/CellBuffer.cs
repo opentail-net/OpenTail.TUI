@@ -96,12 +96,23 @@ public sealed class CellBuffer
 
         var column = x;
         var consumed = 0;
+        var lastBase = -1; // column of the last character written, which zero-width runes attach to
 
         foreach (var rune in text.EnumerateRunes())
         {
             var width = TextWidth.RuneWidth(rune);
             if (width == 0)
+            {
+                // A combining mark belongs to the character before it, so it is kept on that cell instead of being
+                // dropped (dropping it changed the text: "e" + U+0301 lost the accent). A NUL is not drawn.
+                if (lastBase >= 0 && rune.Value != 0)
+                {
+                    var baseCell = this[lastBase, y];
+                    this[lastBase, y] = baseCell with { Marks = (baseCell.Marks ?? string.Empty) + rune.ToString() };
+                }
+
                 continue;
+            }
 
             if (consumed + width > maxWidth)
                 break;
@@ -113,6 +124,7 @@ public sealed class CellBuffer
             if (column >= 0)
             {
                 SetCell(column, y, rune, style);
+                lastBase = column;
                 if (width == 2)
                     SetCell(column + 1, y, TextWidth.WideContinuation, style);
             }

@@ -36,7 +36,18 @@ internal static class AnsiWriter
 
             // Control characters in text (ESC, BEL, ...) are drawn as blanks: written out as they are,
             // the terminal would read them as commands (clipboard writes, title changes, links).
-            sb.Append(IsControl(patch.Cell.Rune) ? " " : patch.Cell.Rune.ToString());
+            if (IsControl(patch.Cell.Rune))
+            {
+                sb.Append(' ');
+            }
+            else
+            {
+                sb.Append(patch.Cell.Rune.ToString());
+                // Marks follow their base character so they stay attached to it. Only SetText puts marks on a cell,
+                // and it never adds a control character.
+                if (patch.Cell.Marks is { } marks)
+                    sb.Append(marks);
+            }
 
             lastRow = patch.Y;
             lastCol = patch.X + Math.Max(1, TextWidth.RuneWidth(patch.Cell.Rune));

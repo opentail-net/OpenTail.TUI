@@ -3,8 +3,26 @@ namespace OpenTail.TUI.Widgets;
 /// <summary>Pure editing-state transitions for a single-line text field — the same key-handling
 /// logic FlightDeck's <c>FlightDeckInput.ReadTextOrBack</c> hand-rolls today, extracted so it's
 /// reusable and unit-testable on its own.</summary>
-public readonly record struct TextInputState(string Value, int Cursor)
+public record struct TextInputState
 {
+    private string? _value;
+
+    // The parameter names match the old positional record, so callers can still write Cursor: and Value:.
+    public TextInputState(string Value, int Cursor)
+    {
+        _value = Value;
+        this.Cursor = Cursor;
+    }
+
+    /// <summary>The text. Null-safe: default(TextInputState) reads as empty instead of throwing.</summary>
+    public string Value
+    {
+        get => _value ?? string.Empty;
+        init => _value = value;
+    }
+
+    public int Cursor { get; init; }
+
     public static readonly TextInputState Empty = new(string.Empty, 0);
 
     public TextInputState HandleKey(KeyMsg key)

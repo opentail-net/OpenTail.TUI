@@ -24,13 +24,19 @@ public static class InputModal
     {
         var modal = ModalHelper.FillCentered(container, width, height, fillStyle, buffer);
 
-        buffer.SetText(modal.X + 2, modal.Y + 1, title, titleStyle, width - 4);
-        buffer.SetText(modal.X + 2, modal.Y + 2, prompt, promptStyle, width - 4);
+        // Sized from the modal as it was actually placed. The requested width can be larger than the container,
+        // and using it wrote the text and the cursor past the modal's right edge.
+        var innerWidth = Math.Max(0, modal.Width - 4);
+        buffer.SetText(modal.X + 2, modal.Y + 1, title, titleStyle, innerWidth);
+        buffer.SetText(modal.X + 2, modal.Y + 2, prompt, promptStyle, innerWidth);
 
-        var displayState = secret
-            ? new TextInputState(new string('*', inputState.Value.Length), inputState.Cursor)
-            : inputState;
-        new TextInput(displayState, textStyle, cursorStyle).Render(new Rect(modal.X + 2, modal.Y + 4, width - 4, 1), buffer);
+        if (modal.Height >= 5)
+        {
+            var displayState = secret
+                ? new TextInputState(new string('*', inputState.Value.Length), inputState.Cursor)
+                : inputState;
+            new TextInput(displayState, textStyle, cursorStyle).Render(new Rect(modal.X + 2, modal.Y + 4, innerWidth, 1), buffer);
+        }
 
         return modal;
     }

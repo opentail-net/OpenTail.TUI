@@ -24,6 +24,9 @@ public sealed class RainbowText(
             var width = TextWidth.RuneWidth(rune);
             if (width == 0) continue;
 
+            // A wide glyph needs two columns. With only one left it would be drawn across the area's edge.
+            if (width == 2 && currentX + 1 >= area.Right) break;
+
             double h = (phase + (i * spread)) % 360;
             var color = VisualEffects.HsvToRgb(h, 1.0, 1.0);
             var cellStyle = style.WithForeground(color);

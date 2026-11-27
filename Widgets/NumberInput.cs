@@ -31,9 +31,10 @@ public readonly record struct NumberInputState(int Value, int Min = int.MinValue
                 return this with { Value = Min };
         }
         
-        if (key.Char == '-' && Min < 0) 
+        if (key.Char == '-' && Min < 0)
         {
-            return this with { Value = -Value };
+            // Negating can leave the range (-100 becomes 100 when Max is 10), so the result is clamped.
+            return this with { Value = (int)Math.Clamp(-(long)Value, Min, Max) };
         }
         
         return this;

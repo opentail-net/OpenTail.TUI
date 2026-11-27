@@ -88,6 +88,22 @@ public sealed class Layout
         {
             if (fillTotalWeight > 0)
             {
+                // Max slots take up to their limit before the Fill slots share what is left. Before this, a Max
+                // beside a Fill got no space at all and was drawn at width 0.
+                var maxSlots = _constraints.Count(c => c is Constraint.Max);
+                var maxBudget = availableSpace;
+                for (int i = 0; i < _constraints.Count && maxSlots > 0; i++)
+                {
+                    if (_constraints[i] is Constraint.Max max)
+                    {
+                        var share = Math.Min(maxBudget / maxSlots, max.Value);
+                        allocations[i] = share;
+                        availableSpace -= share;
+                        maxBudget -= share;
+                        maxSlots--;
+                    }
+                }
+
                 int fillBudget = availableSpace;
                 int fillAllocated = 0;
                 int lastFill = -1;

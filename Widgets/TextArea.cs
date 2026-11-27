@@ -8,8 +8,26 @@ using OpenTail.TUI.Core;
 /// Lines are delimited by <c>'\n'</c> within a single <see cref="Value"/> string rather than
 /// an array, so the same text-element boundary helpers <see cref="TextInputState"/> already
 /// has for Unicode-correct horizontal movement/editing can be reused as-is.</summary>
-public readonly record struct TextAreaState(string Value, int Cursor)
+public record struct TextAreaState
 {
+    private string? _value;
+
+    // The parameter names match the old positional record, so callers can still write Cursor: and Value:.
+    public TextAreaState(string Value, int Cursor)
+    {
+        _value = Value;
+        this.Cursor = Cursor;
+    }
+
+    /// <summary>The text. Null-safe: default(TextAreaState) reads as empty instead of throwing.</summary>
+    public string Value
+    {
+        get => _value ?? string.Empty;
+        init => _value = value;
+    }
+
+    public int Cursor { get; init; }
+
     public static readonly TextAreaState Empty = new(string.Empty, 0);
 
     public TextAreaState HandleKey(KeyMsg key)
@@ -122,29 +140,56 @@ public sealed class TextArea(TextAreaState state, Style style, Style cursorStyle
         if (area.Width <= 0 || area.Height <= 0)
             return;
 
-        var cursor = TextInputState.ClampToTextElementBoundary(state.Value, state.Cursor);
-        var lines = state.Value.Split('\n');
-        var cursorLine = CountLinesBefore(state.Value, cursor);
+        var value = state.Value;
+        var cursor = TextInputState.ClampToTextElementBoundary(value, state.Cursor);
+        var lines = value.Split('\n');
+        var cursorLine = CountLinesBefore(value, cursor);
+        var lineStart = TextAreaState.LineStart(value, cursor);
+        var cursorWidth = TextWidth.MeasureText(value[lineStart..cursor]);
+
+        // All lines scroll sideways together so the cursor stays in view. A line longer than the area used to
+        // clip at the edge, and the cursor vanished with it.
+        var offset = Math.Max(0, cursorWidth - (area.Width - 1));
 
         var (start, end) = ComputeVisibleRange(area.Height, lines.Length, cursorLine);
 
         for (var i = start; i < end; i++)
         {
             var row = area.Y + (i - start);
-            buffer.SetText(area.X, row, lines[i], style, area.Width);
+            buffer.SetText(area.X, row, SkipColumns(lines[i], offset), style, area.Width);
         }
 
         if (cursorLine < start || cursorLine >= end)
             return;
 
-        var lineStart = TextAreaState.LineStart(state.Value, cursor);
-        var cursorColumn = area.X + TextWidth.MeasureText(state.Value[lineStart..cursor]);
+        var cursorColumn = area.X + (cursorWidth - offset);
         var cursorRow = area.Y + (cursorLine - start);
         if (cursorColumn < area.X || cursorColumn >= area.Right || cursorColumn >= buffer.Width || cursorRow < 0 || cursorRow >= buffer.Height)
             return;
 
         var underCursor = buffer[cursorColumn, cursorRow];
         buffer.SetCell(cursorColumn, cursorRow, underCursor.Rune, cursorStyle);
+    }
+
+    /// <summary>The text after its first <paramref name="columns"/> display columns. A wide glyph that straddles
+    /// the cut is removed whole.</summary>
+    private static string SkipColumns(string line, int columns)
+    {
+        if (columns <= 0)
+            return line;
+
+        var consumed = 0;
+        var index = 0;
+        foreach (var rune in line.EnumerateRunes())
+        {
+            if (consumed >= columns)
+                break;
+
+            consumed += TextWidth.RuneWidth(rune);
+            index += rune.Utf16SequenceLength;
+        }
+
+        return index < line.Length ? line[index..] : string.Empty;
     }
 
     private static int CountLinesBefore(string value, int cursor)
