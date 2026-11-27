@@ -122,21 +122,22 @@ public readonly record struct TextBudget(int Width, int Height)
     {
         var current = new StringBuilder();
         var width = 0;
-        foreach (var rune in word.EnumerateRunes())
+        // Cut between grapheme clusters, so a joined emoji or a flag is never split across lines.
+        foreach (var cluster in TextWidth.Clusters(word))
         {
-            var runeWidth = TextWidth.RuneWidth(rune);
-            if (runeWidth > SafeWidth)
+            var clusterWidth = TextWidth.ClusterWidth(cluster);
+            if (clusterWidth > SafeWidth)
                 continue;
 
-            if (width + runeWidth > SafeWidth)
+            if (width + clusterWidth > SafeWidth)
             {
                 wrapped.Add(current.ToString());
                 current.Clear();
                 width = 0;
             }
 
-            current.Append(rune);
-            width += runeWidth;
+            current.Append(cluster);
+            width += clusterWidth;
         }
 
         FlushCurrent(current, wrapped);

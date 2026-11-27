@@ -61,8 +61,14 @@ internal static class AnsiWriter
                     sb.Append(marks);
             }
 
+            // The cell's width is its whole cluster, so a glyph made of a base character and a variation selector,
+            // or a joined sequence, advances the cursor by the columns the terminal will actually use. A cell with no
+            // marks is measured from its rune alone, which keeps the common case free of string concatenation.
             lastRow = patch.Y;
-            lastCol = patch.X + Math.Max(1, TextWidth.RuneWidth(patch.Cell.Rune));
+            var cellWidth = string.IsNullOrEmpty(patch.Cell.Marks)
+                ? TextWidth.RuneWidth(patch.Cell.Rune)
+                : TextWidth.ClusterWidth((patch.Cell.Rune.ToString() + patch.Cell.Marks).AsSpan());
+            lastCol = patch.X + Math.Max(1, cellWidth);
         }
 
         sb.Append(Esc).Append("[0m");

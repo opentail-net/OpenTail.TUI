@@ -56,11 +56,11 @@ public class UnicodeWidthTests
     public void MarksAndInvisibleCharacters_TakeNoColumns(string text, int columns) =>
         Assert.Equal(columns, TextWidth.MeasureText(text));
 
-    [Fact(Skip = "Known limitation: each emoji is measured on its own, so a ZWJ family measures six columns; terminals draw it in two.")]
+    [Fact]
     public void ZwjEmojiSequence_MeasuresAsOneGlyph() =>
         Assert.Equal(2, TextWidth.MeasureText("👨‍👩‍👧"));
 
-    [Fact(Skip = "Known limitation: U+2764 is outside the wide ranges, so a heart with VS16 measures one column; terminals draw two.")]
+    [Fact]
     public void EmojiPresentationWithVariationSelector_MeasuresTwoColumns() =>
         Assert.Equal(2, TextWidth.MeasureText("❤️"));
 
@@ -82,6 +82,79 @@ public class UnicodeWidthTests
         Assert.Equal(TextWidth.WideContinuation, buffer[1, 0].Rune);
         Assert.Equal('本', buffer[2, 0].Rune.Value);
         Assert.Equal(TextWidth.WideContinuation, buffer[3, 0].Rune);
+    }
+}
+
+// Grapheme clusters: a joined emoji, a flag and an emoji with VS16 are each one glyph, cut and drawn whole.
+public class ClusterTests
+{
+    private static readonly MethodInfo Build = typeof(Cell).Assembly
+        .GetType("OpenTail.TUI.Terminal.AnsiWriter", throwOnError: true)!
+        .GetMethod("BuildPatches", BindingFlags.Public | BindingFlags.Static)!;
+
+    [Fact]
+    public void Truncate_NeverSplitsAJoinedEmoji()
+    {
+        // The family is one two-column glyph. Three columns hold it and the ellipsis.
+        Assert.Equal("👨‍👩‍👧…", TextWidth.Truncate("👨‍👩‍👧abc", 3));
+        // Two columns cannot hold the family and the ellipsis, so only the ellipsis is left.
+        Assert.Equal("…", TextWidth.Truncate("👨‍👩‍👧abc", 2));
+    }
+
+    [Fact]
+    public void SetText_JoinedEmoji_IsOneTwoCellGlyph()
+    {
+        var buffer = new CellBuffer(4, 1);
+
+        buffer.SetText(0, 0, "👨‍👩‍👧x", Style.Default, 4);
+
+        Assert.Equal(new Rune(0x1F468), buffer[0, 0].Rune);
+        Assert.Equal(TextWidth.WideContinuation, buffer[1, 0].Rune);
+        Assert.Equal(new Rune('x'), buffer[2, 0].Rune);
+        Assert.Contains("‍", buffer[0, 0].Marks, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LineBreak_KeepsTheColumnsItAlwaysHad()
+    {
+        // CR LF is one grapheme cluster under UAX #29, but each control character has always taken a column.
+        // Joining them would change the width of text that contains line breaks.
+        Assert.Equal(4, TextWidth.MeasureText("a\r\nb"));
+    }
+
+    [Fact]
+    public void SetText_ZeroWidthPrefixInACluster_DoesNotHideTheLetter()
+    {
+        // U+0600 (Arabic number sign) can open a cluster that holds a letter. The letter must still be drawn.
+        var buffer = new CellBuffer(3, 1);
+
+        buffer.SetText(0, 0, "؀a", Style.Default, 3);
+
+        Assert.Equal(new Rune('a'), buffer[0, 0].Rune);
+        Assert.Equal(1, TextWidth.MeasureText("؀a"));
+    }
+
+    [Fact]
+    public void SetText_Flag_IsOneTwoCellGlyph()
+    {
+        var buffer = new CellBuffer(4, 1);
+
+        buffer.SetText(0, 0, "🇯🇵x", Style.Default, 4);
+
+        Assert.Equal(new Rune('x'), buffer[2, 0].Rune);
+    }
+
+    [Fact]
+    public void Writer_EmojiWithVariationSelector_AdvancesTwoColumns()
+    {
+        var buffer = new CellBuffer(4, 1);
+        buffer.SetText(0, 0, "❤️x", Style.Default, 4);
+
+        var output = (string)Build.Invoke(null, new object[] { buffer.Diff(new CellBuffer(4, 1)), Type.Missing })!;
+
+        // The heart takes columns 1 and 2, so 'x' follows it with no cursor move.
+        Assert.Contains("❤️x", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("[1;3H", output, StringComparison.Ordinal);
     }
 }
 

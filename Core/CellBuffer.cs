@@ -98,21 +98,25 @@ public sealed class CellBuffer
         var consumed = 0;
         var lastBase = -1; // column of the last character written, which zero-width runes attach to
 
-        foreach (var rune in text.EnumerateRunes())
+        // Text is walked by grapheme cluster, so a joined emoji or a flag is drawn as one glyph and never split. The walk
+        // uses spans, so plain text does not allocate a string for each character.
+        var source = TextWidth.ForDisplay(text);
+        var index = 0;
+        while (index < source.Length)
         {
-            // Directional overrides and isolates are dropped, not drawn: see TextWidth.IsDirectionalControl.
-            if (TextWidth.IsDirectionalControl(rune))
-                continue;
+            var length = TextWidth.NextClusterLength(source, index);
+            var cluster = source.AsSpan(index, length);
+            index += length;
 
-            var width = TextWidth.RuneWidth(rune);
+            var width = TextWidth.ClusterWidth(cluster);
             if (width == 0)
             {
-                // A combining mark belongs to the character before it, so it is kept on that cell instead of being
-                // dropped (dropping it changed the text: "e" + U+0301 lost the accent). A NUL is not drawn.
-                if (lastBase >= 0 && rune.Value != 0)
+                // A cluster with no width (a lone combining mark) belongs to the cell before it, so it is kept there
+                // instead of being dropped: dropping it changed the text ("e" + U+0301 lost the accent).
+                if (lastBase >= 0)
                 {
                     var baseCell = this[lastBase, y];
-                    this[lastBase, y] = baseCell with { Marks = (baseCell.Marks ?? string.Empty) + rune.ToString() };
+                    this[lastBase, y] = baseCell with { Marks = (baseCell.Marks ?? string.Empty) + cluster.ToString() };
                 }
 
                 continue;
@@ -127,7 +131,12 @@ public sealed class CellBuffer
 
             if (column >= 0)
             {
-                SetCell(column, y, rune, style);
+                // The base rune is the cell's rune. The rest of the cluster (joined emoji, combining marks, variation
+                // selectors, zero-width prefixes) stays on the cell as marks, so the terminal draws it as one glyph.
+                var (baseRune, marks) = TextWidth.SplitCluster(cluster);
+                SetCell(column, y, baseRune, style);
+                if (marks.Length > 0)
+                    this[column, y] = this[column, y] with { Marks = marks };
                 lastBase = column;
                 if (width == 2)
                     SetCell(column + 1, y, TextWidth.WideContinuation, style);

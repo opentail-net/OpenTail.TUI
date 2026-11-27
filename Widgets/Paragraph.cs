@@ -87,35 +87,35 @@ public sealed class Paragraph(
         }
     }
 
-    /// <summary>Splits <paramref name="word"/> into pieces no wider than <paramref name="width"/> columns.
-    /// Zero-width runes stay with the piece they follow. A wide rune that could never fit (width 1) is dropped.</summary>
+    /// <summary>Splits <paramref name="word"/> into pieces no wider than <paramref name="width"/> columns. Pieces are
+    /// cut between grapheme clusters, so a joined emoji stays whole. A cluster that could never fit is dropped.</summary>
     private static List<string> HardWrap(string word, int width)
     {
         var pieces = new List<string>();
         var current = new StringBuilder();
         var used = 0;
 
-        foreach (var rune in word.EnumerateRunes())
+        foreach (var cluster in TextWidth.Clusters(word))
         {
-            var runeWidth = TextWidth.RuneWidth(rune);
-            if (runeWidth == 0)
+            var clusterWidth = TextWidth.ClusterWidth(cluster);
+            if (clusterWidth == 0)
             {
-                current.Append(rune);
+                current.Append(cluster);
                 continue;
             }
 
-            if (runeWidth > width)
+            if (clusterWidth > width)
                 continue;
 
-            if (used + runeWidth > width)
+            if (used + clusterWidth > width)
             {
                 pieces.Add(current.ToString());
                 current.Clear();
                 used = 0;
             }
 
-            current.Append(rune);
-            used += runeWidth;
+            current.Append(cluster);
+            used += clusterWidth;
         }
 
         if (current.Length > 0)
