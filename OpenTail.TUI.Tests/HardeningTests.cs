@@ -1,6 +1,7 @@
 namespace OpenTail.TUI.Tests;
 
 using System.Reflection;
+using OpenTail.TUI.Terminal;
 
 // Tests for the hardening pass: terminal output policy and restore order, one terminal session per process,
 // batch and sequence lifecycles, wide-glyph diffs, preferred-column navigation, and a widget smoke test.
@@ -15,10 +16,11 @@ public class TerminalDriverPolicyTests
         var ctor = type.GetConstructor(
             BindingFlags.NonPublic | BindingFlags.Instance,
             null,
-            new[] { typeof(ChannelWriter<IMsg>), typeof(TextWriter), typeof(bool) },
+            new[] { typeof(ChannelWriter<IMsg>), typeof(TextWriter), typeof(TerminalProfile) },
             null)!;
         var channel = Channel.CreateUnbounded<IMsg>();
-        return ctor.Invoke(new object[] { channel.Writer, output, interactive });
+        var profile = new TerminalProfile(interactive, interactive, true, true, true);
+        return ctor.Invoke(new object[] { channel.Writer, output, profile });
     }
 
     private static void Call(object driver, string method, params object[] args) =>

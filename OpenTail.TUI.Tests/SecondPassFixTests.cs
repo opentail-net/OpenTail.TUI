@@ -255,7 +255,7 @@ public class SecondPassFixTests
 
         var writer = typeof(Cell).Assembly.GetType("OpenTail.TUI.Terminal.AnsiWriter", throwOnError: true)!;
         var build = writer.GetMethod("BuildPatches", BindingFlags.Public | BindingFlags.Static)!;
-        var output = (string)build.Invoke(null, new object[] { buffer.Diff(new CellBuffer(4, 1)) })!;
+        var output = (string)build.Invoke(null, new object[] { buffer.Diff(new CellBuffer(4, 1)), Type.Missing })!;
 
         Assert.Contains("éx", output, StringComparison.Ordinal);
     }

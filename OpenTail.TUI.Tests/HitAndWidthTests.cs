@@ -1,6 +1,7 @@
 namespace OpenTail.TUI.Tests;
 
 using System.Reflection;
+using OpenTail.TUI.Terminal;
 
 // Three groups: the driver's Stop waits for the input reader; the display widths the library relies on, with the
 // known limits written down as skipped tests; and clicks landing on the row or segment that is drawn.
@@ -15,9 +16,10 @@ public class TerminalStopTests
         var ctor = type.GetConstructor(
             BindingFlags.NonPublic | BindingFlags.Instance,
             null,
-            new[] { typeof(ChannelWriter<IMsg>), typeof(TextWriter), typeof(bool) },
+            new[] { typeof(ChannelWriter<IMsg>), typeof(TextWriter), typeof(TerminalProfile) },
             null)!;
-        var driver = ctor.Invoke(new object[] { Channel.CreateUnbounded<IMsg>().Writer, new StringWriter(), false });
+        var profile = new TerminalProfile(false, false, true, false, false);
+        var driver = ctor.Invoke(new object[] { Channel.CreateUnbounded<IMsg>().Writer, new StringWriter(), profile });
 
         using var cancel = new CancellationTokenSource();
         type.GetMethod("Start")!.Invoke(driver, new object?[] { cancel.Token, null });

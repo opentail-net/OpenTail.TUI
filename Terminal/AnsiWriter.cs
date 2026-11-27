@@ -1,13 +1,25 @@
 namespace OpenTail.TUI.Terminal;
 
+/// <summary>How much colour the output may use. Chosen from the terminal profile: NO_COLOR gives <see cref="None"/>,
+/// a terminal without 24-bit colour gets the 256-colour palette, and anything else gets full colour.</summary>
+internal enum ColorMode
+{
+    None,
+    Palette256,
+    TrueColor,
+}
+
 /// <summary>Turns a set of cell patches into the minimal ANSI needed to paint them: cursor moves
 /// are skipped when a patch is immediately adjacent to the previous one on the same row, and SGR
 /// (style) sequences are skipped when the style hasn't changed since the last patch written.</summary>
 internal static class AnsiWriter
 {
-    private const string Esc = "";
+    private const string Esc = "";
 
-    public static string BuildPatches(IReadOnlyList<CellPatch> patches)
+    // The xterm 256-colour palette: a 6x6x6 colour cube (indices 16-231) and a grayscale ramp (232-255).
+    private static readonly int[] CubeLevels = { 0, 95, 135, 175, 215, 255 };
+
+    public static string BuildPatches(IReadOnlyList<CellPatch> patches, ColorMode colorMode = ColorMode.TrueColor)
     {
         if (patches.Count == 0)
             return string.Empty;
@@ -30,7 +42,7 @@ internal static class AnsiWriter
 
             if (lastStyle is null || !lastStyle.Value.Equals(patch.Cell.Style))
             {
-                AppendStyle(sb, patch.Cell.Style);
+                AppendStyle(sb, patch.Cell.Style, colorMode);
                 lastStyle = patch.Cell.Style;
             }
 
@@ -57,16 +69,70 @@ internal static class AnsiWriter
         return sb.ToString();
     }
 
+    /// <summary>The palette index closest to <paramref name="color"/>, taken from the colour cube or the grayscale
+    /// ramp, whichever is nearer.</summary>
+    internal static int NearestPaletteIndex(Color color)
+    {
+        var r = NearestLevel(color.R);
+        var g = NearestLevel(color.G);
+        var b = NearestLevel(color.B);
+        var cubeIndex = 16 + (36 * r) + (6 * g) + b;
+        var cube = (CubeLevels[r], CubeLevels[g], CubeLevels[b]);
+
+        var average = (color.R + color.G + color.B) / 3;
+        var grayStep = Math.Clamp((int)Math.Round((average - 8) / 10.0), 0, 23);
+        var gray = 8 + (10 * grayStep);
+        var grayIndex = 232 + grayStep;
+
+        return DistanceSquared(color, cube) <= DistanceSquared(color, (gray, gray, gray)) ? cubeIndex : grayIndex;
+    }
+
+    private static int NearestLevel(byte value)
+    {
+        var best = 0;
+        for (var i = 1; i < CubeLevels.Length; i++)
+        {
+            if (Math.Abs(value - CubeLevels[i]) < Math.Abs(value - CubeLevels[best]))
+                best = i;
+        }
+
+        return best;
+    }
+
+    private static int DistanceSquared(Color color, (int R, int G, int B) other)
+    {
+        var dr = color.R - other.R;
+        var dg = color.G - other.G;
+        var db = color.B - other.B;
+        return (dr * dr) + (dg * dg) + (db * db);
+    }
+
     private static bool IsControl(Rune rune) => Rune.GetUnicodeCategory(rune) == UnicodeCategory.Control;
 
-    private static void AppendStyle(StringBuilder sb, Style style)
+    private static void AppendStyle(StringBuilder sb, Style style, ColorMode colorMode)
     {
         sb.Append(Esc).Append("[0m");
         if (style.Bold) sb.Append(Esc).Append("[1m");
         if (style.Dim) sb.Append(Esc).Append("[2m");
         if (style.Underline) sb.Append(Esc).Append("[4m");
         if (style.Reverse) sb.Append(Esc).Append("[7m");
-        if (style.Foreground is { } fg) sb.Append(Esc).Append("[38;2;").Append(fg.R).Append(';').Append(fg.G).Append(';').Append(fg.B).Append('m');
-        if (style.Background is { } bg) sb.Append(Esc).Append("[48;2;").Append(bg.R).Append(';').Append(bg.G).Append(';').Append(bg.B).Append('m');
+
+        if (colorMode == ColorMode.None)
+            return;
+
+        if (style.Foreground is { } fg) AppendColor(sb, 38, fg, colorMode);
+        if (style.Background is { } bg) AppendColor(sb, 48, bg, colorMode);
+    }
+
+    private static void AppendColor(StringBuilder sb, int layer, Color color, ColorMode colorMode)
+    {
+        if (colorMode == ColorMode.TrueColor)
+        {
+            sb.Append(Esc).Append('[').Append(layer).Append(";2;").Append(color.R).Append(';').Append(color.G).Append(';').Append(color.B).Append('m');
+        }
+        else
+        {
+            sb.Append(Esc).Append('[').Append(layer).Append(";5;").Append(NearestPaletteIndex(color)).Append('m');
+        }
     }
 }

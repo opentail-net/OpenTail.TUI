@@ -11,6 +11,7 @@ internal sealed class TerminalDriver
     private readonly ChannelWriter<IMsg> _writer;
     private readonly TextWriter _output;
     private readonly bool _interactive;
+    private readonly ColorMode _colorMode;
     private Task? _inputTask;
     private bool _cursorHidden;
     private bool _altScreenActive;
@@ -18,18 +19,22 @@ internal sealed class TerminalDriver
     private bool? _originalControlCAsInput;
 
     public TerminalDriver(ChannelWriter<IMsg> writer)
-        : this(writer, Console.Out, TerminalProfile.Current().IsInteractive)
+        : this(writer, Console.Out, TerminalProfile.Current())
     {
     }
 
-    /// <summary>Takes the output stream and the interactivity decision from the caller. When the terminal is not
+    /// <summary>Takes the output stream and the terminal profile from the caller. When the terminal is not
     /// interactive (output redirected to a file or pipe, or TERM=dumb) no escape sequences and no frames are
-    /// written, so the output stays clean.</summary>
-    internal TerminalDriver(ChannelWriter<IMsg> writer, TextWriter output, bool interactive)
+    /// written, so the output stays clean. The profile also sets the colour mode: NO_COLOR removes colour, and a
+    /// terminal without 24-bit colour gets the 256-colour palette.</summary>
+    internal TerminalDriver(ChannelWriter<IMsg> writer, TextWriter output, TerminalProfile profile)
     {
         _writer = writer;
         _output = output;
-        _interactive = interactive;
+        _interactive = profile.IsInteractive;
+        _colorMode = !profile.SupportsColor ? ColorMode.None
+            : profile.SupportsTrueColor ? ColorMode.TrueColor
+            : ColorMode.Palette256;
     }
 
     /// <summary>Starts the input reader. An unexpected failure in it is passed to <paramref name="onFault"/>
@@ -142,7 +147,7 @@ internal sealed class TerminalDriver
         if (!_interactive)
             return;
 
-        var sequence = AnsiWriter.BuildPatches(patches);
+        var sequence = AnsiWriter.BuildPatches(patches, _colorMode);
         if (sequence.Length > 0)
             _output.Write(sequence);
     }

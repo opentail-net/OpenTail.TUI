@@ -51,7 +51,8 @@ public class OutputSafetyTests
             new(2, 0, new Cell(new Rune('\u0007'), Style.Default)), // BEL
         };
 
-        var output = (string)build.Invoke(null, new object[] { patches })!;
+        // The colour mode is optional; reflection needs Type.Missing to use its default.
+        var output = (string)build.Invoke(null, new object[] { patches, Type.Missing })!;
 
         // Ordinal on purpose: a culture-sensitive comparison ignores control characters, so
         // "ESC]" would "match" a plain "]" and the check would be meaningless.
