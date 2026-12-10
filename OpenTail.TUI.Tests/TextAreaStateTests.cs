@@ -177,4 +177,20 @@ public class TextAreaStateTests
 
         Assert.Null(exception);
     }
+
+    [Fact]
+    public void Render_ScrollCutInsideAWideGlyph_PutsTheCursorAfterTheLastCharacter()
+    {
+        // "世世世a" is seven columns with the cursor at the end, and a five-column area scrolls by three. The cut falls inside
+        // the second 世, so the first two glyphs go: four columns are skipped, not three. The line then starts with "世a", and
+        // the cursor is after the "a", at column 3. It used to be drawn at column 4, one past the text.
+        var buffer = new CellBuffer(5, 1);
+        var cursorStyle = Style.Default.WithBackground(Color.Black);
+
+        new TextArea(new TextAreaState("世世世a", 4), Style.Default, cursorStyle).Render(new Rect(0, 0, 5, 1), buffer);
+
+        Assert.Equal(new Rune('a'), buffer[2, 0].Rune);
+        Assert.Equal(cursorStyle, buffer[3, 0].Style);
+        Assert.NotEqual(cursorStyle, buffer[4, 0].Style);
+    }
 }

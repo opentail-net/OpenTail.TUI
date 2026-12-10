@@ -220,16 +220,23 @@ public sealed class TextArea(TextAreaState state, Style style, Style cursorStyle
 
         var (start, end) = ComputeVisibleRange(area.Height, lines.Length, cursorLine);
 
+        // A wide glyph straddling the offset is skipped whole, so a line can skip more columns than the offset. The cursor line's
+        // skip is what the cursor column is measured from.
+        var cursorSkipped = 0;
         for (var i = start; i < end; i++)
         {
             var row = area.Y + (i - start);
-            buffer.SetText(area.X, row, SkipColumns(lines[i], offset), style, area.Width);
+            var visible = SkipColumns(lines[i], offset, out var skipped);
+            if (i == cursorLine)
+                cursorSkipped = skipped;
+
+            buffer.SetText(area.X, row, visible, style, area.Width);
         }
 
         if (cursorLine < start || cursorLine >= end)
             return;
 
-        var cursorColumn = area.X + (cursorWidth - offset);
+        var cursorColumn = area.X + (cursorWidth - cursorSkipped);
         var cursorRow = area.Y + (cursorLine - start);
         if (cursorColumn < area.X || cursorColumn >= area.Right || cursorColumn >= buffer.Width || cursorRow < 0 || cursorRow >= buffer.Height)
             return;
@@ -239,19 +246,19 @@ public sealed class TextArea(TextAreaState state, Style style, Style cursorStyle
     }
 
     /// <summary>The text after its first <paramref name="columns"/> display columns. A wide glyph that straddles
-    /// the cut is removed whole.</summary>
-    private static string SkipColumns(string line, int columns)
+    /// the cut is removed whole, so <paramref name="skipped"/> is the columns actually removed, which can be one more.</summary>
+    private static string SkipColumns(string line, int columns, out int skipped)
     {
+        skipped = 0;
         if (columns <= 0)
             return line;
 
         // Cut between grapheme clusters, so the visible text never starts in the middle of a joined emoji.
-        var consumed = 0;
         var index = 0;
-        while (index < line.Length && consumed < columns)
+        while (index < line.Length && skipped < columns)
         {
             var length = TextWidth.NextClusterLength(line, index);
-            consumed += TextWidth.ClusterWidth(line.AsSpan(index, length));
+            skipped += TextWidth.ClusterWidth(line.AsSpan(index, length));
             index += length;
         }
 
