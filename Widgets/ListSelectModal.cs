@@ -26,14 +26,17 @@ public static class ListSelectModal
         Style? emptyMessageStyle = null,
         int listStartRow = 3)
     {
+        // Lines are laid out against the modal that was drawn, not the requested size. A modal clamped to a smaller container
+        // would otherwise write past it, so a row is written only when it lies inside the modal.
         var modal = ModalHelper.FillCentered(container, width, height, fillStyle, buffer);
-        buffer.SetText(modal.X + 2, modal.Y + 1, title, titleStyle, width - 4);
+        if (modal.Y + 1 < modal.Bottom)
+            buffer.SetText(modal.X + 2, modal.Y + 1, title, titleStyle, modal.Width - 4);
 
         var listRect = ListRectFor(modal, listStartRow);
 
         if (items.Count == 0)
         {
-            if (emptyMessage is not null)
+            if (emptyMessage is not null && listRect.Y < modal.Bottom)
                 buffer.SetText(listRect.X, listRect.Y, emptyMessage, emptyMessageStyle ?? itemStyle, listRect.Width);
             return modal;
         }
