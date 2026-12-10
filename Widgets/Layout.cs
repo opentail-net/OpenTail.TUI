@@ -73,7 +73,9 @@ public sealed class Layout
             }
             else if (_constraints[i] is Constraint.Percentage p)
             {
-                var wanted = (int)(((_horizontal ? area.Width : area.Height) * p.Value) / 100.0);
+                // The product is taken in long: a wide area times a large percentage is more than int.MaxValue.
+                var size = _horizontal ? area.Width : area.Height;
+                var wanted = (int)Math.Clamp((long)size * p.Value / 100, 0, int.MaxValue);
                 var take = Math.Clamp(wanted, 0, Math.Max(0, availableSpace));
                 allocations[i] = take;
                 availableSpace -= take;

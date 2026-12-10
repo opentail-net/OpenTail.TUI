@@ -44,6 +44,17 @@ public class LayoutTests
     }
 
     [Fact]
+    public void Percentage_OfAVeryWideArea_DoesNotOverflow()
+    {
+        // The width times the percentage is 5e9 here, more than int.MaxValue, so the product must not be taken in int.
+        var result = Layout.Horizontal()
+            .Constraints(new Constraint.Percentage(50), new Constraint.Fill())
+            .Split(new Rect(0, 0, 100_000_000, 1));
+
+        Assert.Equal(50_000_000, result[0].Width);
+    }
+
+    [Fact]
     public void Fill_SingleConstraint_TakesAllRemainingSpace()
     {
         var result = Layout.Horizontal()
