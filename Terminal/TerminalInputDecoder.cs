@@ -63,8 +63,8 @@ internal static class TerminalInputDecoder
         if (PasteStart.AsSpan().StartsWith(rest) || rest.Length < 2)
             return Incomplete(endOfInput, messages);
 
-        // Control sequence introducer (ESC [): arrows, Home, End and Delete, with optional modifiers. Any other sequence is
-        // consumed and produces no message, so its bytes are never typed as text.
+        // Control sequence introducer (ESC [): arrows, Home, End, Insert, Delete, PageUp, PageDown, F1 to F12 and Shift+Tab,
+        // with optional modifiers. Any other sequence is consumed and produces no message, so its bytes are never typed as text.
         if (rest[1] == '[')
         {
             var final = FindFinal(input, index + 2);
@@ -75,7 +75,11 @@ internal static class TerminalInputDecoder
             if (CsiKey(input[final], parameters) is { } csiKey)
             {
                 var (shift, alt, control) = Modifiers(parameters);
-                messages.Add(new KeyMsg(csiKey, '\0', shift, alt, control));
+
+                // ESC [ Z is Shift+Tab. It has no modifier parameter, so its shift is part of the sequence, and Tab is typed as
+                // its character, as in KeyFor.
+                var shiftTab = input[final] == 'Z';
+                messages.Add(new KeyMsg(csiKey, shiftTab ? '\t' : '\0', shift || shiftTab, alt, control));
             }
 
             return final + 1 - index;
@@ -149,13 +153,35 @@ internal static class TerminalInputDecoder
         'D' => ConsoleKey.LeftArrow,
         'H' => ConsoleKey.Home,
         'F' => ConsoleKey.End,
+        'Z' => ConsoleKey.Tab,
+
+        // The number before the ~ names the key. The numbers are the VT key codes that xterm, rxvt, tmux and the Linux console send.
+        // ESC [ n ; m ~ carries a modifier after the semicolon, which Modifiers reads.
         '~' => parameters.Split(';')[0] switch
         {
-            "3" => ConsoleKey.Delete,
             "1" or "7" => ConsoleKey.Home,
+            "2" => ConsoleKey.Insert,
+            "3" => ConsoleKey.Delete,
             "4" or "8" => ConsoleKey.End,
+            "5" => ConsoleKey.PageUp,
+            "6" => ConsoleKey.PageDown,
+            "11" => ConsoleKey.F1,
+            "12" => ConsoleKey.F2,
+            "13" => ConsoleKey.F3,
+            "14" => ConsoleKey.F4,
+            "15" => ConsoleKey.F5,
+            "17" => ConsoleKey.F6,
+            "18" => ConsoleKey.F7,
+            "19" => ConsoleKey.F8,
+            "20" => ConsoleKey.F9,
+            "21" => ConsoleKey.F10,
+            "23" => ConsoleKey.F11,
+            "24" => ConsoleKey.F12,
             _ => null,
         },
+
+        // The letter forms of F1 to F4 (ESC [ 1 ; m P and so on) are not read: F3's form, ESC [ row ; col R, is also a cursor
+        // position report, and a report must never be typed as a key.
         _ => null,
     };
 
@@ -167,6 +193,10 @@ internal static class TerminalInputDecoder
         'D' => ConsoleKey.LeftArrow,
         'H' => ConsoleKey.Home,
         'F' => ConsoleKey.End,
+        'P' => ConsoleKey.F1,
+        'Q' => ConsoleKey.F2,
+        'R' => ConsoleKey.F3,
+        'S' => ConsoleKey.F4,
         _ => null,
     };
 

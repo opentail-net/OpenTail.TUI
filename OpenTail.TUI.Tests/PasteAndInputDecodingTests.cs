@@ -124,6 +124,89 @@ public class PasteAndInputDecodingTests
     }
 
     [Theory]
+    [InlineData("\u001b[2~", ConsoleKey.Insert)]
+    [InlineData("\u001b[5~", ConsoleKey.PageUp)]
+    [InlineData("\u001b[6~", ConsoleKey.PageDown)]
+    [InlineData("\u001b[11~", ConsoleKey.F1)]
+    [InlineData("\u001b[12~", ConsoleKey.F2)]
+    [InlineData("\u001b[13~", ConsoleKey.F3)]
+    [InlineData("\u001b[14~", ConsoleKey.F4)]
+    [InlineData("\u001b[15~", ConsoleKey.F5)]
+    [InlineData("\u001b[17~", ConsoleKey.F6)]
+    [InlineData("\u001b[18~", ConsoleKey.F7)]
+    [InlineData("\u001b[19~", ConsoleKey.F8)]
+    [InlineData("\u001b[20~", ConsoleKey.F9)]
+    [InlineData("\u001b[21~", ConsoleKey.F10)]
+    [InlineData("\u001b[23~", ConsoleKey.F11)]
+    [InlineData("\u001b[24~", ConsoleKey.F12)]
+    [InlineData("\u001bOP", ConsoleKey.F1)]
+    [InlineData("\u001bOQ", ConsoleKey.F2)]
+    [InlineData("\u001bOR", ConsoleKey.F3)]
+    [InlineData("\u001bOS", ConsoleKey.F4)]
+    public void PagingInsertAndFunctionKeys_AreNamed(string sequence, ConsoleKey key)
+    {
+        var (messages, consumed) = Decode(sequence);
+
+        var msg = (KeyMsg)messages.Single();
+        Assert.Equal(key, msg.Key);
+        Assert.False(msg.Shift);
+        Assert.False(msg.Alt);
+        Assert.False(msg.Control);
+        Assert.Equal(sequence.Length, consumed);
+    }
+
+    [Theory]
+    [InlineData("\u001b[5;5~", ConsoleKey.PageUp, false, false, true)]
+    [InlineData("\u001b[6;2~", ConsoleKey.PageDown, true, false, false)]
+    [InlineData("\u001b[2;3~", ConsoleKey.Insert, false, true, false)]
+    [InlineData("\u001b[15;5~", ConsoleKey.F5, false, false, true)]
+    [InlineData("\u001b[24;2~", ConsoleKey.F12, true, false, false)]
+    public void ModifiedPagingInsertAndFunctionKeys_ReadTheModifier(
+        string sequence, ConsoleKey key, bool shift, bool alt, bool control)
+    {
+        var (messages, _) = Decode(sequence);
+
+        var msg = (KeyMsg)messages.Single();
+        Assert.Equal(key, msg.Key);
+        Assert.Equal(shift, msg.Shift);
+        Assert.Equal(alt, msg.Alt);
+        Assert.Equal(control, msg.Control);
+    }
+
+    [Fact]
+    public void ShiftTab_IsTabWithShift()
+    {
+        // ESC [ Z is Shift+Tab. It has no modifier parameter, so the shift comes from the sequence itself.
+        var (messages, consumed) = Decode("\u001b[Z");
+
+        var msg = (KeyMsg)messages.Single();
+        Assert.Equal(ConsoleKey.Tab, msg.Key);
+        Assert.True(msg.Shift);
+        Assert.False(msg.Alt);
+        Assert.False(msg.Control);
+        Assert.Equal(3, consumed);
+    }
+
+    [Fact]
+    public void UnknownTildeKey_IsConsumedWithoutAMessage()
+    {
+        var (messages, consumed) = Decode("\u001b[99~a");
+
+        Assert.Equal('a', ((KeyMsg)messages.Single()).Char);
+        Assert.Equal("\u001b[99~a".Length, consumed);
+    }
+
+    [Fact]
+    public void CursorPositionReport_IsNotAFunctionKey()
+    {
+        // A reply of the form CSI row ; col R is not F3, so it must not be typed as a key. Only ESC O R is F3.
+        var (messages, consumed) = Decode("\u001b[12;40R");
+
+        Assert.Empty(messages);
+        Assert.Equal("\u001b[12;40R".Length, consumed);
+    }
+
+    [Theory]
     [InlineData("\u001b[3;5~", ConsoleKey.Delete, false, false, true)]
     [InlineData("\u001b[3;2~", ConsoleKey.Delete, true, false, false)]
     [InlineData("\u001b[3;3~", ConsoleKey.Delete, false, true, false)]
