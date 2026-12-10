@@ -17,14 +17,15 @@ public readonly record struct CheckboxListState(IReadOnlyList<CheckboxItem> Item
         if (Items is null || Items.Count == 0)
             return this;
 
+        var state = Clamped();
         if (key.Key == ConsoleKey.UpArrow)
-            return this with { SelectedIndex = Math.Max(0, SelectedIndex - 1) };
+            return state with { SelectedIndex = Math.Max(0, state.SelectedIndex - 1) };
 
         if (key.Key == ConsoleKey.DownArrow)
-            return this with { SelectedIndex = Math.Min(Items.Count - 1, SelectedIndex + 1) };
+            return state with { SelectedIndex = Math.Min(Items.Count - 1, state.SelectedIndex + 1) };
 
         if (key.Key == ConsoleKey.Spacebar || key.Key == ConsoleKey.Enter)
-            return ToggleItem(SelectedIndex);
+            return state.ToggleItem(state.SelectedIndex);
 
         return this;
     }
@@ -34,15 +35,21 @@ public readonly record struct CheckboxListState(IReadOnlyList<CheckboxItem> Item
         if (mouse.Button != MouseButton.Left || Items is null || Items.Count == 0)
             return this;
 
-        var clickedIndex = CheckboxList.HitTest(area, Items.Count, SelectedIndex, mouse.Y);
+        var state = Clamped();
+        var clickedIndex = CheckboxList.HitTest(area, Items.Count, state.SelectedIndex, mouse.Y);
         if (clickedIndex.HasValue)
         {
-            var newState = this with { SelectedIndex = clickedIndex.Value };
+            var newState = state with { SelectedIndex = clickedIndex.Value };
             return newState.ToggleItem(clickedIndex.Value);
         }
 
         return this;
     }
+
+    /// <summary>The same state with SelectedIndex kept inside Items. Items can shrink while SelectedIndex still names a row past
+    /// the end, so keys, clicks and the highlight all use this clamped index, and the row drawn highlighted is the row a key acts on.</summary>
+    internal CheckboxListState Clamped() =>
+        Items is null || Items.Count == 0 ? this : this with { SelectedIndex = Math.Clamp(SelectedIndex, 0, Items.Count - 1) };
 
     private CheckboxListState ToggleItem(int index)
     {
@@ -73,11 +80,12 @@ public sealed class CheckboxList(
         var actualSelectedStyle = selectedStyle ?? itemStyle.WithReverse();
         var actualCheckedStyle = checkedStyle ?? itemStyle;
 
-        var (start, end) = ComputeVisibleRange(area, items.Count, state.SelectedIndex);
+        var selectedIndex = state.Clamped().SelectedIndex;
+        var (start, end) = ComputeVisibleRange(area, items.Count, selectedIndex);
         for (var i = start; i < end; i++)
         {
             var row = area.Y + (i - start);
-            var style = i == state.SelectedIndex ? actualSelectedStyle : itemStyle;
+            var style = i == selectedIndex ? actualSelectedStyle : itemStyle;
             var item = items[i];
             
             var box = item.IsChecked ? "[x]" : "[ ]";

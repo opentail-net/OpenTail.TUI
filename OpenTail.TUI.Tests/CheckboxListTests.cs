@@ -79,4 +79,33 @@ public class CheckboxListTests
 
         Assert.Null(exception);
     }
+
+    [Fact]
+    public void HandleKey_AfterItemsShrink_ActsOnTheLastRowThatIsDrawn()
+    {
+        // The selection was on row 9 of 10. The list shrinks to 3 rows, so the selection is clamped to row 2 and Up moves to row 1.
+        var items = Enumerable.Range(0, 10).Select(i => new CheckboxItem($"item {i}", false)).ToList();
+        var state = new CheckboxListState(items, 9) with { Items = items.Take(3).ToList() };
+
+        var moved = state.HandleKey(new KeyMsg(ConsoleKey.UpArrow, '\0', false, false, false));
+        Assert.Equal(1, moved.SelectedIndex);
+
+        var toggled = moved.HandleKey(new KeyMsg(ConsoleKey.Spacebar, ' ', false, false, false));
+        Assert.False(toggled.Items[0].IsChecked);
+        Assert.True(toggled.Items[1].IsChecked);
+        Assert.False(toggled.Items[2].IsChecked);
+    }
+
+    [Fact]
+    public void Render_AfterItemsShrink_HighlightsTheRowThatKeysAct_On()
+    {
+        var items = new[] { new CheckboxItem("A", false), new CheckboxItem("B", false), new CheckboxItem("C", false) };
+        var buffer = new CellBuffer(20, 3);
+        var selected = Style.Default.WithBackground(Color.Black);
+
+        new CheckboxList(new CheckboxListState(items, 9), Style.Default, selected).Render(new Rect(0, 0, 20, 3), buffer);
+
+        Assert.Equal(selected, buffer[4, 2].Style);
+        Assert.NotEqual(selected, buffer[4, 0].Style);
+    }
 }
