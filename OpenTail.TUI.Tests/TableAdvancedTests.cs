@@ -108,4 +108,21 @@ public class TableAdvancedTests
 
         Assert.Null(exception);
     }
+
+    [Fact]
+    public void Render_BorderedOneRowHigh_DrawsOnlyTheTopBorder_AndNothingBelowIt()
+    {
+        // The top border takes the only row. The header must not be written one row below the area.
+        var columns = new[] { new TableColumn("Name", ColumnWidth.Star()), new TableColumn("Qty", ColumnWidth.Fixed(4)) };
+        var buffer = new CellBuffer(20, 3);
+        for (var y = 0; y < buffer.Height; y++)
+        for (var x = 0; x < buffer.Width; x++)
+            buffer.SetCell(x, y, new Rune('X'), Style.Default);
+
+        new Table(columns, Rows("a"), Style.Default, bordered: true).Render(new Rect(0, 0, 20, 1), buffer);
+
+        Assert.Equal('╭', buffer[0, 0].Rune.Value);
+        for (var x = 0; x < buffer.Width; x++)
+            Assert.Equal('X', buffer[x, 1].Rune.Value);
+    }
 }

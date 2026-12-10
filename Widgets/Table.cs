@@ -102,7 +102,9 @@ public sealed class Table(
         if (bordered) Put(area.X, y, Vertical, divStyle);
         for (var c = 0; c < columns.Count; c++)
         {
-            DrawAligned(buffer, x, y, columns[c].Header, headerStyle, widths[c], columns[c].Alignment);
+            // A one-row area holds only the top border, so the header is not written below the area.
+            if (y < area.Bottom)
+                DrawAligned(buffer, x, y, columns[c].Header, headerStyle, widths[c], columns[c].Alignment);
             x += widths[c];
             if (bordered || c < columns.Count - 1)
             {
