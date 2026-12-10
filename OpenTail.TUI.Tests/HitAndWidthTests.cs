@@ -50,6 +50,34 @@ public class UnicodeWidthTests
         Assert.Equal(columns, TextWidth.MeasureText(text));
 
     [Theory]
+    [InlineData("✅", 2)]     // U+2705 white heavy check mark: East Asian Wide, emoji presentation by default
+    [InlineData("❌", 2)]     // U+274C cross mark
+    [InlineData("⭐", 2)]     // U+2B50 white medium star
+    [InlineData("⌚", 2)]     // U+231A watch
+    [InlineData("⌛", 2)]     // U+231B hourglass done
+    [InlineData("︱", 2)] // U+FE31 vertical em dash, in the CJK compatibility forms
+    [InlineData("🈀", 2)]     // U+1F200 square hiragana hoka, in the enclosed ideographic supplement
+    [InlineData("🀄", 2)]     // U+1F004 mahjong red dragon
+    [InlineData("🇯", 1)]     // a lone regional indicator takes one column; a pair is two (tested above)
+    [InlineData("🌡", 1)]     // U+1F321 thermometer: narrow without U+FE0F, though it sits in the emoji block
+    [InlineData("❤", 1)]      // U+2764 heavy black heart: text presentation by default
+    [InlineData("©", 1)]      // U+00A9 copyright sign
+    public void WideAndNarrowSymbols_FollowTheEastAsianWidthTable(string text, int columns) =>
+        Assert.Equal(columns, TextWidth.MeasureText(text));
+
+    [Fact]
+    public void WideSymbol_TakesTwoCells_AndLeavesAContinuationAfterIt()
+    {
+        var buffer = new CellBuffer(4, 1);
+
+        buffer.SetText(0, 0, "✅x", Style.Default, 4);
+
+        Assert.Equal(new Rune(0x2705), buffer[0, 0].Rune);
+        Assert.Equal(TextWidth.WideContinuation, buffer[1, 0].Rune);
+        Assert.Equal(new Rune('x'), buffer[2, 0].Rune);
+    }
+
+    [Theory]
     [InlineData("é", 1)] // combining acute accent takes no column of its own
     [InlineData("​", 0)]  // zero-width space
     [InlineData("‍", 0)]  // zero-width joiner
