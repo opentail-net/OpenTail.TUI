@@ -4,6 +4,29 @@ All notable changes to OpenTail.TUI. Versions follow the git tags (`vMAJOR.MINOR
 platform limits that are still open are listed in the README under
 [Platform notes and known limits](README.md#platform-notes-and-known-limits).
 
+## Unreleased
+
+### Fixed
+
+- **Linux and macOS keys.** `Delete`, `Home` and `End` no longer arrive with Alt, Shift or Control, because the number in
+  `ESC [ n ~` was read as a modifier. A modifier is read only after a `;`, as in `ESC [ 1 ; 5 A`.
+- **Linux and macOS keys.** PageUp, PageDown, Insert, Shift+Tab (`ESC [ Z`) and F1 to F12 are decoded, so `Viewport`,
+  `Paginator` and `LiveLog` receive their page keys there. Modifiers come from the `;` form (`ESC [ 5 ; 5 ~` is
+  Ctrl+PageUp). The letter form of F1 to F4 with a modifier (`ESC [ 1 ; 5 P`) is not read.
+- **Wide characters.** The wide set is the Unicode 15.1 East Asian Width W and F table, so symbols such as ✅, ❌, ⭐
+  and ⌚ take two columns, as they do in a terminal. Narrow symbols in the emoji block, such as U+1F321, take one.
+- **Modals.** `MessageModal` and `ListSelectModal` lay their text out inside the modal they draw. A modal in a container
+  smaller than the one requested no longer writes past it. A bordered message no longer overwrites the bottom border of
+  a three-row modal.
+- **Bordered `Table`.** A table one row high no longer writes its header below its area.
+- **`TextArea`.** The cursor is placed after the last character when the horizontal scroll cuts through a wide glyph.
+- **`CheckboxList`.** The selection stays inside the items when they shrink, so keys, clicks and the highlight act on
+  the same row.
+- **Layout.** A percentage constraint on a very wide area no longer overflows.
+- **Windows output.** The console writer is taken when each write happens, not when the app is built, so the output is
+  written after the console is set to UTF-8. This is the cause of the `?` characters listed under the 1.1.0 known
+  issues. Tests cover the writer only; this was not checked in a Windows console.
+
 ## 1.1.0 (changes since v1.0.1)
 
 ### Added

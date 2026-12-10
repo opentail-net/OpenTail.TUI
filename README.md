@@ -144,12 +144,13 @@ Each item says how it was checked.
 
 - **Windows paste** arrives as key messages, one per character. This is the current design. Virtual-terminal input would deliver a paste as one message (the paste markers were measured in Windows Terminal), but switching would also change how keys and the mouse are read. It has not been switched.
 - **Linux and macOS paste** arrives as one `PasteMsg`. Checked in a Linux pseudo-terminal, in Windows Terminal running WSL, and in a macOS pseudo-terminal in CI.
+- **Linux and macOS keys.** Arrows, Home, End, Insert, Delete, PageUp, PageDown, Shift+Tab and F1 to F12 are decoded from the standard sequences, with Shift, Alt and Control read from the `;` form (`ESC [ 1 ; 5 A`). The letter form of F1 to F4 with a modifier is not read. Checked by unit tests of the decoder, not yet in a live terminal.
 - **Mouse** is read in full-screen mode on Windows only. Linux and macOS do not read it yet, and inline mode turns it off, because a mouse position is a screen position the inline block cannot map.
 - **Clipboard.** On Windows, `TerminalClipboard` reads and writes the system clipboard. Elsewhere it writes with OSC 52, which the terminal must allow, and it is off over SSH unless enabled with `new ClipboardPolicy(Osc52Mode.Enabled)`. Reading works on Windows only, so `Cmds.ReadClipboardAsPaste` produces no paste on Linux and macOS. OSC 52 has not been checked in a real terminal emulator yet.
 - **Ctrl+C** arrives as a key message on Windows, Linux and macOS. The library never quits by itself, so the app decides, for example copying when text is selected and quitting otherwise.
 - **Inline mode** draws its block below the cursor and keeps earlier output above it. Checked in Windows Terminal and in WSL. Redraw on resize and the cursor position after exit are not checked yet.
 - **Text areas** have no selection yet, so copy-on-select does not apply to `TextArea`.
-- **Known issue:** on Windows, some box-drawing and symbol characters can show as `?` in the console output. The cause is known and the fix is pending; see [CHANGELOG.md](CHANGELOG.md).
+- **Windows output** writes box-drawing and symbol characters as UTF-8. Earlier versions showed some as `?`, and that fix is listed under Unreleased in [CHANGELOG.md](CHANGELOG.md). Checked by unit tests of the writer only, not yet in a Windows console.
 
 ## License
 [Apache 2.0](LICENSE) — see the LICENSE file for details.
