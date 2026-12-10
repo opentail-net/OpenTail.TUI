@@ -505,3 +505,42 @@ public class WidgetSmokeTests
         Assert.True(failures.Count == 0, $"{failures.Count} failures:\n" + string.Join("\n", summary));
     }
 }
+
+// The driver writes to the console as it is when each write happens. A writer taken earlier keeps the encoding it was created
+// with, and the app sets the console to UTF-8 after the app is built, which is how box-drawing characters came out as '?'.
+[Collection("TerminalOwner")]
+public class ConsoleOutputTests
+{
+    [Fact]
+    public void Driver_WithoutAnOutput_WritesToTheConsoleOutAsItIsWhenTheWriteHappens()
+    {
+        var before = new StringWriter();
+        var after = new StringWriter();
+        var original = Console.Out;
+        try
+        {
+            Console.SetOut(before);
+            var type = typeof(Cell).Assembly.GetType("OpenTail.TUI.Terminal.TerminalDriver", throwOnError: true)!;
+            var ctor = type.GetConstructor(
+                BindingFlags.NonPublic | BindingFlags.Instance,
+                null,
+                new[] { typeof(ChannelWriter<IMsg>), typeof(TextWriter), typeof(TerminalProfile) },
+                null)!;
+            var driver = ctor.Invoke(new object?[]
+            {
+                Channel.CreateUnbounded<IMsg>().Writer, null, new TerminalProfile(true, true, true, true, true),
+            });
+
+            // Setting the console encoding replaces Console.Out, so the next write must go to the replacement.
+            Console.SetOut(after);
+            type.GetMethod("HideCursor", BindingFlags.Public | BindingFlags.Instance)!.Invoke(driver, Array.Empty<object>());
+
+            Assert.Equal(string.Empty, before.ToString());
+            Assert.Contains("\u001b[?25l", after.ToString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Console.SetOut(original);
+        }
+    }
+}

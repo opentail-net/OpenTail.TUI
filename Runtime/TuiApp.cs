@@ -44,14 +44,14 @@ public sealed class TuiApp
 
     /// <summary>A full-screen app: it takes the alternate screen while it runs.</summary>
     public TuiApp(IModel initialModel, Color? canvasBackground = null)
-        : this(initialModel, canvasBackground, TuiMode.FullScreen, 0, TerminalProfile.Current(), Console.Out, null)
+        : this(initialModel, canvasBackground, TuiMode.FullScreen, 0, TerminalProfile.Current(), null, null)
     {
     }
 
     /// <summary>An app in the given mode. In <see cref="TuiMode.Inline"/> it draws in a block of
     /// <paramref name="inlineHeight"/> rows below the cursor, and the output above it stays in the scrollback.</summary>
     public TuiApp(IModel initialModel, TuiMode mode, int inlineHeight = DefaultInlineHeight, Color? canvasBackground = null)
-        : this(initialModel, canvasBackground, mode, inlineHeight, TerminalProfile.Current(), Console.Out, null)
+        : this(initialModel, canvasBackground, mode, inlineHeight, TerminalProfile.Current(), null, null)
     {
     }
 
@@ -70,7 +70,7 @@ public sealed class TuiApp
         TuiMode mode,
         int inlineHeight,
         TerminalProfile profile,
-        TextWriter output,
+        TextWriter? output,
         Func<(int Width, int Height)>? terminalSize)
     {
         _canvasBackground = canvasBackground;

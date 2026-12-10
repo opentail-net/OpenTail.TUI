@@ -15,12 +15,16 @@ internal sealed class TerminalDriver
     private const int QuietStepsBeforeFlush = 5;
 
     private readonly ChannelWriter<IMsg> _writer;
-    private readonly TextWriter _output;
+    private readonly TextWriter? _output;
     private readonly bool _interactive;
     private readonly ColorMode _colorMode;
     private readonly TuiMode _mode;
     private readonly int _requestedInlineHeight;
     private readonly Func<(int Width, int Height)>? _terminalSize;
+
+    // The stream the escape sequences and frames go to. When none was given it is the console output, read at each write:
+    // the console output is replaced when the encoding is set, and a writer taken earlier keeps the old encoding.
+    private TextWriter Output => _output ?? Console.Out;
 
     // Inline mode. _blockRow and _blockColumn are the cursor inside the block, counted from its top row, so no screen
     // position is needed. The block's height is fixed when it is reserved.
@@ -40,15 +44,15 @@ internal sealed class TerminalDriver
     private bool? _originalControlCAsInput;
 
     public TerminalDriver(ChannelWriter<IMsg> writer)
-        : this(writer, Console.Out, TerminalProfile.Current())
+        : this(writer, null, TerminalProfile.Current())
     {
     }
 
-    /// <summary>Takes the output stream and the terminal profile from the caller. When the terminal is not
-    /// interactive (output redirected to a file or pipe, or TERM=dumb) no escape sequences and no frames are
-    /// written, so the output stays clean. The profile also sets the colour mode: NO_COLOR removes colour, and a
+    /// <summary>Takes the output stream and the terminal profile from the caller. A null stream is the console output.
+    /// When the terminal is not interactive (output redirected to a file or pipe, or TERM=dumb) no escape sequences and no
+    /// frames are written, so the output stays clean. The profile also sets the colour mode: NO_COLOR removes colour, and a
     /// terminal without 24-bit colour gets the 256-colour palette.</summary>
-    internal TerminalDriver(ChannelWriter<IMsg> writer, TextWriter output, TerminalProfile profile)
+    internal TerminalDriver(ChannelWriter<IMsg> writer, TextWriter? output, TerminalProfile profile)
         : this(writer, output, profile, TuiMode.FullScreen, 0, null)
     {
     }
@@ -57,7 +61,7 @@ internal sealed class TerminalDriver
     /// when it is given, so a test can fix the size.</summary>
     internal TerminalDriver(
         ChannelWriter<IMsg> writer,
-        TextWriter output,
+        TextWriter? output,
         TerminalProfile profile,
         TuiMode mode,
         int inlineHeight,
@@ -103,7 +107,7 @@ internal sealed class TerminalDriver
         if (!_interactive || _bracketedPaste || !PasteMarkersAreRead)
             return;
 
-        _output.Write(Esc + "[?2004h");
+        Output.Write(Esc + "[?2004h");
         _bracketedPaste = true;
     }
 
@@ -115,7 +119,7 @@ internal sealed class TerminalDriver
         if (!_bracketedPaste)
             return;
 
-        _output.Write(Esc + "[?2004l");
+        Output.Write(Esc + "[?2004l");
         _bracketedPaste = false;
     }
 
@@ -201,7 +205,7 @@ internal sealed class TerminalDriver
             sb.Append(Esc).Append('[').Append(rowsBelow).Append('A');
         sb.Append('\r');
 
-        _output.Write(sb.ToString());
+        Output.Write(sb.ToString());
         _blockRow = 0;
         _blockColumn = 0;
         _inlineOpen = true;
@@ -226,7 +230,7 @@ internal sealed class TerminalDriver
             sb.Append(Esc).Append('[').Append(rowsBelow).Append('B');
         sb.Append("\r\n");
 
-        _output.Write(sb.ToString());
+        Output.Write(sb.ToString());
         _inlineOpen = false;
         _blockRow = 0;
         _blockColumn = 0;
@@ -324,7 +328,7 @@ internal sealed class TerminalDriver
         {
             var sequence = AnsiWriter.BuildPatches(patches, _colorMode);
             if (sequence.Length > 0)
-                _output.Write(sequence);
+                Output.Write(sequence);
             return;
         }
 
@@ -338,7 +342,7 @@ internal sealed class TerminalDriver
         _blockRow = row;
         _blockColumn = column;
         if (sequenceInline.Length > 0)
-            _output.Write(sequenceInline);
+            Output.Write(sequenceInline);
     }
 
     /// <summary>Hard-clears the real screen. Cell-diff patches alone assume the terminal's actual
@@ -354,7 +358,7 @@ internal sealed class TerminalDriver
 
         if (_mode == TuiMode.FullScreen)
         {
-            _output.Write(Esc + "[2J" + Esc + "[3J" + Esc + "[H");
+            Output.Write(Esc + "[2J" + Esc + "[3J" + Esc + "[H");
             return;
         }
 
@@ -372,7 +376,7 @@ internal sealed class TerminalDriver
                 sb.Append(Esc).Append("[1B").Append('\r');
         }
 
-        _output.Write(sb.ToString());
+        Output.Write(sb.ToString());
         _blockRow = _inlineHeight - 1;
         _blockColumn = 0;
     }
@@ -380,28 +384,28 @@ internal sealed class TerminalDriver
     public void HideCursor()
     {
         if (!_interactive || _cursorHidden) return;
-        _output.Write(Esc + "[?25l");
+        Output.Write(Esc + "[?25l");
         _cursorHidden = true;
     }
 
     public void ShowCursor()
     {
         if (!_cursorHidden) return;
-        _output.Write(Esc + "[?25h");
+        Output.Write(Esc + "[?25h");
         _cursorHidden = false;
     }
 
     public void EnterAltScreen()
     {
         if (!_interactive || _altScreenActive) return;
-        _output.Write(Esc + "[?1049h");
+        Output.Write(Esc + "[?1049h");
         _altScreenActive = true;
     }
 
     public void ExitAltScreen()
     {
         if (!_altScreenActive) return;
-        _output.Write(Esc + "[?1049l");
+        Output.Write(Esc + "[?1049l");
         _altScreenActive = false;
     }
 
