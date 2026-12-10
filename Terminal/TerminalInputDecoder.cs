@@ -170,11 +170,12 @@ internal static class TerminalInputDecoder
         _ => null,
     };
 
-    /// <summary>The modifiers in the last parameter of a control sequence. The value is 1 plus a bit set: shift 1, alt 2, control 4.</summary>
+    /// <summary>The modifiers in a control sequence. They follow a semicolon, as in ESC [ 1 ; 5 A. The value is 1 plus a bit set:
+    /// shift 1, alt 2, control 4. Without a semicolon the number is the key itself (ESC [ 3 ~ is Delete), so there are none.</summary>
     private static (bool Shift, bool Alt, bool Control) Modifiers(string parameters)
     {
-        var last = parameters.Split(';')[^1];
-        if (!int.TryParse(last, out var code) || code < 2)
+        var separator = parameters.LastIndexOf(';');
+        if (separator < 0 || !int.TryParse(parameters[(separator + 1)..], out var code) || code < 2)
             return (false, false, false);
 
         var bits = code - 1;

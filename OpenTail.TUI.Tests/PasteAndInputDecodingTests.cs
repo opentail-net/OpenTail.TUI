@@ -105,6 +105,43 @@ public class PasteAndInputDecodingTests
         Assert.Equal(ConsoleKey.Delete, ((KeyMsg)messages.Single()).Key);
     }
 
+    [Theory]
+    [InlineData("\u001b[1~", ConsoleKey.Home)]
+    [InlineData("\u001b[3~", ConsoleKey.Delete)]
+    [InlineData("\u001b[4~", ConsoleKey.End)]
+    [InlineData("\u001b[7~", ConsoleKey.Home)]
+    [InlineData("\u001b[8~", ConsoleKey.End)]
+    public void TildeKeys_WithoutAModifierParameter_HaveNoModifiers(string sequence, ConsoleKey key)
+    {
+        // In ESC [ n ~ the number is the key, not a modifier code. Reading it as one made Delete arrive with Alt.
+        var (messages, _) = Decode(sequence);
+
+        var msg = (KeyMsg)messages.Single();
+        Assert.Equal(key, msg.Key);
+        Assert.False(msg.Shift);
+        Assert.False(msg.Alt);
+        Assert.False(msg.Control);
+    }
+
+    [Theory]
+    [InlineData("\u001b[3;5~", ConsoleKey.Delete, false, false, true)]
+    [InlineData("\u001b[3;2~", ConsoleKey.Delete, true, false, false)]
+    [InlineData("\u001b[3;3~", ConsoleKey.Delete, false, true, false)]
+    [InlineData("\u001b[1;2F", ConsoleKey.End, true, false, false)]
+    [InlineData("\u001b[1;5H", ConsoleKey.Home, false, false, true)]
+    [InlineData("\u001b[1;5A", ConsoleKey.UpArrow, false, false, true)]
+    public void ModifiedKeys_ReadTheModifierAfterTheSemicolon(
+        string sequence, ConsoleKey key, bool shift, bool alt, bool control)
+    {
+        var (messages, _) = Decode(sequence);
+
+        var msg = (KeyMsg)messages.Single();
+        Assert.Equal(key, msg.Key);
+        Assert.Equal(shift, msg.Shift);
+        Assert.Equal(alt, msg.Alt);
+        Assert.Equal(control, msg.Control);
+    }
+
     [Fact]
     public void OtherControlSequences_AreConsumed_AndNeverTyped()
     {
