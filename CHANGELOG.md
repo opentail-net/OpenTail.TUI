@@ -8,6 +8,9 @@ platform limits that are still open are listed in the README under
 
 ### Fixed
 
+- Wide glyphs are kept intact when widgets overlap, submodels are clipped, or text cursors change their style.
+  Clipped halves and stale combining marks are cleared.
+- Terminal output filters control characters from cell marks as well as base characters.
 - **Linux and macOS keys.** `Delete`, `Home` and `End` no longer arrive with Alt, Shift or Control, because the number in
   `ESC [ n ~` was read as a modifier. A modifier is read only after a `;`, as in `ESC [ 1 ; 5 A`.
 - **Linux and macOS keys.** PageUp, PageDown, Insert, Shift+Tab (`ESC [ Z`) and F1 to F12 are decoded, so `Viewport`,

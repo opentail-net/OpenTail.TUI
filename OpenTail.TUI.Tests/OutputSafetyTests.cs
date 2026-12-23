@@ -60,4 +60,19 @@ public class OutputSafetyTests
         Assert.False(output.Contains('\u0007'), "a BEL reached the output");
         Assert.True(output.Contains(" ] ", StringComparison.Ordinal), "the ESC and BEL were drawn as blanks");
     }
+
+    [Fact]
+    public void Terminal_ControlCharactersInCellMarksCannotReachOutput()
+    {
+        var buffer = new CellBuffer(2, 1);
+        buffer.SetCluster(0, 0, "é\u001b]52;c;dGVzdA==\u0007\u202E", Style.Default);
+        var writer = typeof(Cell).Assembly.GetType("OpenTail.TUI.Terminal.AnsiWriter", throwOnError: true)!;
+        var build = writer.GetMethod("BuildPatches", BindingFlags.Public | BindingFlags.Static)!;
+        var output = (string)build.Invoke(null, new object[] { buffer.Diff(new CellBuffer(2, 1)), Type.Missing })!;
+
+        Assert.DoesNotContain("\u001b]", output, StringComparison.Ordinal);
+        Assert.DoesNotContain('\u0007', output);
+        Assert.DoesNotContain('\u202E', output);
+        Assert.Contains("é", output, StringComparison.Ordinal);
+    }
 }

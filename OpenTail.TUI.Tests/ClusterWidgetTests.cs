@@ -75,6 +75,24 @@ public class ClusterWidgetTests
         Assert.Equal(new Rune('b'), buffer[0, 0].Rune);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TextCursorPreservesWideEmojiCluster(bool multiline)
+    {
+        var buffer = new CellBuffer(6, 1);
+        var cursorStyle = Style.Default.WithReverse();
+        IWidget widget = multiline
+            ? new TextArea(new TextAreaState("❤️x", 0), Style.Default, cursorStyle)
+            : new TextInput(new TextInputState("❤️x", 0), Style.Default, cursorStyle);
+        widget.Render(new Rect(0, 0, 6, 1), buffer);
+
+        Assert.Equal("️", buffer[0, 0].Marks);
+        Assert.Equal(TextWidth.WideContinuation, buffer[1, 0].Rune);
+        Assert.Equal(cursorStyle, buffer[0, 0].Style);
+        Assert.Equal(cursorStyle, buffer[1, 0].Style);
+    }
+
     [Fact]
     public void MoveCursorTo_ClearsTheRememberedColumn_SoTheNextDownStartsFromTheClick()
     {

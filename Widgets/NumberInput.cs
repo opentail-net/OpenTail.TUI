@@ -58,8 +58,7 @@ public sealed class NumberInput(NumberInputState state, Style style, Style curso
 
             if (cursorColumn >= area.X && cursorColumn < area.Right && cursorColumn < buffer.Width && area.Y >= 0 && area.Y < buffer.Height)
             {
-                var underCursor = buffer[cursorColumn, area.Y];
-                buffer.SetCell(cursorColumn, area.Y, underCursor.Rune, cursorStyle);
+                buffer.SetGlyphStyle(cursorColumn, area.Y, cursorStyle);
             }
         }
     }

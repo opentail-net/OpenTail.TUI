@@ -258,8 +258,7 @@ public sealed class TextInput(TextInputState state, Style style, Style cursorSty
         if (cursorColumn < area.X || cursorColumn >= area.Right || cursorColumn >= buffer.Width || area.Y < 0 || area.Y >= buffer.Height)
             return;
 
-        var underCursor = buffer[cursorColumn, area.Y];
-        buffer.SetCell(cursorColumn, area.Y, underCursor.Rune, cursorStyle);
+        buffer.SetGlyphStyle(cursorColumn, area.Y, cursorStyle);
     }
 
     /// <summary>Maps a click's absolute buffer X coordinate (same coordinate space as
