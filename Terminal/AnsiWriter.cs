@@ -68,26 +68,32 @@ internal static class AnsiWriter
 
             // Control characters in text (ESC, BEL, ...) are drawn as blanks: written out as they are,
             // the terminal would read them as commands (clipboard writes, title changes, links).
-            if (IsControl(patch.Cell.Rune))
+            var cellWidth = 1;
+            if (IsControl(patch.Cell.Rune) || TextWidth.IsDirectionalControl(patch.Cell.Rune))
             {
                 sb.Append(' ');
             }
             else
             {
                 sb.Append(patch.Cell.Rune.ToString());
-                // Marks follow their base character so they stay attached to it. Only SetText puts marks on a cell,
-                // and it never adds a control character.
-                if (patch.Cell.Marks is { } marks)
+                // Public cells can carry arbitrary marks. Keep terminal controls out of these too.
+                var marks = patch.Cell.Marks;
+                if (!string.IsNullOrEmpty(marks))
+                {
+                    marks = TextWidth.ForDisplay(marks);
+                    if (marks.Any(char.IsControl))
+                        marks = string.Concat(marks.Where(c => !char.IsControl(c)));
                     sb.Append(marks);
+                }
+                cellWidth = string.IsNullOrEmpty(marks)
+                    ? TextWidth.RuneWidth(patch.Cell.Rune)
+                    : TextWidth.ClusterWidth((patch.Cell.Rune.ToString() + marks).AsSpan());
             }
 
             // The cell's width is its whole cluster, so a glyph made of a base character and a variation selector,
             // or a joined sequence, advances the cursor by the columns the terminal will actually use. A cell with no
             // marks is measured from its rune alone, which keeps the common case free of string concatenation.
             lastRow = patch.Y;
-            var cellWidth = string.IsNullOrEmpty(patch.Cell.Marks)
-                ? TextWidth.RuneWidth(patch.Cell.Rune)
-                : TextWidth.ClusterWidth((patch.Cell.Rune.ToString() + patch.Cell.Marks).AsSpan());
             lastCol = patch.X + Math.Max(1, cellWidth);
         }
 

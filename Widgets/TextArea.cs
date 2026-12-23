@@ -241,8 +241,7 @@ public sealed class TextArea(TextAreaState state, Style style, Style cursorStyle
         if (cursorColumn < area.X || cursorColumn >= area.Right || cursorColumn >= buffer.Width || cursorRow < 0 || cursorRow >= buffer.Height)
             return;
 
-        var underCursor = buffer[cursorColumn, cursorRow];
-        buffer.SetCell(cursorColumn, cursorRow, underCursor.Rune, cursorStyle);
+        buffer.SetGlyphStyle(cursorColumn, cursorRow, cursorStyle);
     }
 
     /// <summary>The text after its first <paramref name="columns"/> display columns. A wide glyph that straddles

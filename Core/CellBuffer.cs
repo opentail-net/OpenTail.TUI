@@ -19,7 +19,7 @@ public sealed class CellBuffer
     {
         Width = Math.Max(0, width);
         Height = Math.Max(0, height);
-        _cells = new Cell[Width * Height];
+        _cells = new Cell[checked(Width * Height)];
         Array.Fill(_cells, Cell.Empty);
     }
 
@@ -51,42 +51,84 @@ public sealed class CellBuffer
 
         var width = Math.Min(source.Width, destination.Width);
         var height = Math.Min(source.Height, destination.Height);
+        var left = (int)Math.Min(width, Math.Max(0L, -(long)destination.X));
+        var right = (int)Math.Max(0, Math.Min(width, (long)Width - destination.X));
+        var top = (int)Math.Min(height, Math.Max(0L, -(long)destination.Y));
+        var bottom = (int)Math.Max(0, Math.Min(height, (long)Height - destination.Y));
+        if (left >= right || top >= bottom)
+            return;
 
-        for (var y = 0; y < height; y++)
+        var sourceCells = ReferenceEquals(source, this) ? (Cell[])source._cells.Clone() : source._cells;
+        for (var y = top; y < bottom; y++)
         {
             var targetY = destination.Y + y;
-            if (targetY < 0 || targetY >= Height)
-                continue;
+            ClearOverlappingGlyphEdges(destination.X + left, targetY, right - left);
 
-            for (var x = 0; x < width; x++)
+            for (var x = left; x < right; x++)
             {
                 var targetX = destination.X + x;
-                if (targetX < 0 || targetX >= Width)
-                    continue;
+                var cell = sourceCells[y * source.Width + x];
 
-                this[targetX, targetY] = source[x, y];
+                // At a clipped edge, a glyph whose other half is outside the copy cannot be drawn.
+                if ((x == left && cell.Rune == TextWidth.WideContinuation) ||
+                    (x == right - 1 && x + 1 < source.Width &&
+                     sourceCells[y * source.Width + x + 1].Rune == TextWidth.WideContinuation))
+                    cell = Blank(cell);
+
+                this[targetX, targetY] = cell;
             }
         }
     }
 
     public void SetCell(int x, int y, Rune rune, Style style)
     {
-        if (!InBounds(x, y))
+        if (rune == TextWidth.WideContinuation)
+        {
+            this[x, y] = new Cell(rune, style);
+            return;
+        }
+
+        WriteGlyph(x, y, new Cell(rune, style), Math.Max(1, TextWidth.RuneWidth(rune)));
+    }
+
+    private static Cell Blank(Cell cell) => new(new Rune(' '), cell.Style);
+
+    private void ClearOverlappingGlyphEdges(int x, int y, int width)
+    {
+        // If the overwritten span cuts through an existing glyph, clear its other half and any old marks.
+        if (x > 0 && this[x, y].Rune == TextWidth.WideContinuation)
+            this[x - 1, y] = Blank(this[x - 1, y]);
+        var after = x + width;
+        if (after < Width && this[after, y].Rune == TextWidth.WideContinuation)
+            this[after, y] = Blank(this[after, y]);
+    }
+
+    private void WriteGlyph(int x, int y, Cell cell, int width)
+    {
+        if (x == -1 && width == 2)
+        {
+            // Only the second column is visible.
+            WriteGlyph(0, y, Blank(cell), 1);
+            return;
+        }
+        if (!InBounds(x, y) || width > Width - x)
             return;
 
-        // Overwriting the right half of a wide glyph would leave its left half on screen, so the
-        // new cell would be drawn over half a glyph. Blank the left half so the terminal repaints it.
-        if (this[x, y].Rune == TextWidth.WideContinuation && rune != TextWidth.WideContinuation && x > 0)
-            this[x - 1, y] = this[x - 1, y] with { Rune = new Rune(' ') };
+        ClearOverlappingGlyphEdges(x, y, width);
+        this[x, y] = cell;
+        if (width == 2)
+            this[x + 1, y] = new Cell(TextWidth.WideContinuation, cell.Style);
+    }
 
-        // The mirror case: a narrow rune over the left half of a wide glyph leaves its right half behind as a
-        // continuation that nothing draws, so the buffer would describe a glyph that is no longer there. The right half
-        // is blanked instead, and the next diff repaints it.
-        if (rune != TextWidth.WideContinuation && TextWidth.RuneWidth(rune) != 2 && x + 1 < Width &&
-            this[x + 1, y].Rune == TextWidth.WideContinuation)
-            this[x + 1, y] = this[x + 1, y] with { Rune = new Rune(' ') };
-
-        this[x, y] = new Cell(rune, style);
+    internal void SetGlyphStyle(int x, int y, Style style)
+    {
+        if (!InBounds(x, y))
+            return;
+        if (x > 0 && this[x, y].Rune == TextWidth.WideContinuation)
+            x--;
+        this[x, y] = this[x, y] with { Style = style };
+        if (x + 1 < Width && this[x + 1, y].Rune == TextWidth.WideContinuation)
+            this[x + 1, y] = this[x + 1, y] with { Style = style };
     }
 
     /// <summary>Writes one grapheme cluster at (<paramref name="x"/>, <paramref name="y"/>) as one glyph: its base character
@@ -94,17 +136,13 @@ public sealed class CellBuffer
     /// the glyph inside its own area. Returns the columns the cluster takes, which is 0 for a cluster with no width.</summary>
     public int SetCluster(int x, int y, string cluster, Style style)
     {
+        cluster = TextWidth.ForDisplay(cluster);
         var width = TextWidth.ClusterWidth(cluster);
         if (width == 0)
             return 0;
 
         var (baseRune, marks) = TextWidth.SplitCluster(cluster);
-        SetCell(x, y, baseRune, style);
-        if (marks.Length > 0 && InBounds(x, y))
-            this[x, y] = this[x, y] with { Marks = marks };
-
-        if (width == 2)
-            SetCell(x + 1, y, TextWidth.WideContinuation, style);
+        WriteGlyph(x, y, new Cell(baseRune, style, marks.Length > 0 ? marks : null), width);
 
         return width;
     }
@@ -161,12 +199,8 @@ public sealed class CellBuffer
                 // The base rune is the cell's rune. The rest of the cluster (joined emoji, combining marks, variation
                 // selectors, zero-width prefixes) stays on the cell as marks, so the terminal draws it as one glyph.
                 var (baseRune, marks) = TextWidth.SplitCluster(cluster);
-                SetCell(column, y, baseRune, style);
-                if (marks.Length > 0)
-                    this[column, y] = this[column, y] with { Marks = marks };
+                WriteGlyph(column, y, new Cell(baseRune, style, marks.Length > 0 ? marks : null), width);
                 lastBase = column;
-                if (width == 2)
-                    SetCell(column + 1, y, TextWidth.WideContinuation, style);
             }
             else if (column + width > 0)
             {
